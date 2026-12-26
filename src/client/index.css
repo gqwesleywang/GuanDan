@@ -71,7 +71,11 @@
     'Arial Narrow', 'Roboto Condensed', 'Bahnschrift Condensed', 'PingFang SC', 'Microsoft YaHei',
     sans-serif;
   --stage-w: 100vw;
+  --stage-w: var(--vvw, 100vw);
+  --stage-h: 100vh;
   --stage-h: 100dvh;
+  --stage-h: var(--vvh, 100dvh);
+  --ui-font-fix: 1;
   --card-ratio: 1.48;
   --card-w: clamp(56px, 7.2vw, 86px);
   --card-h: calc(var(--card-w) * var(--card-ratio));
@@ -101,11 +105,42 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--fg);
   font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100% !important;
+  text-size-adjust: 100% !important;
+}
+
+.suit-svg-icon {
+  display: block;
+  width: 0.94em;
+  height: 0.94em;
+  flex-shrink: 0;
+}
+.suit-svg-icon.is-inline {
+  display: inline-block;
+  vertical-align: -0.14em;
+  width: 0.92em;
+  height: 0.92em;
+  margin-right: 1px;
+}
+.hud-svg-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+.top-menu-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
 }
 
 button {
@@ -150,7 +185,10 @@ button:disabled {
   position: fixed;
   inset: 0;
   width: 100vw;
+  width: var(--vvw, 100vw);
+  height: 100vh;
   height: 100dvh;
+  height: var(--vvh, 100dvh);
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -3349,14 +3387,14 @@ button:disabled {
 /* 手机横屏紧凑模式（高度 <= 500px，如 844x390 / 932x430） */
 @media (max-height: 500px) and (orientation: landscape) {
   :root {
-    --card-w: 52px;
+    --card-w: clamp(40px, 12.6dvh, 52px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: 17px;
+    --stack-step: clamp(11px, 3.3dvh, 16px);
     --played-overlap: -18px;
   }
   .seat-crest {
-    width: 26px;
-    height: 23px;
+    width: 24px;
+    height: 21px;
   }
   .pcard-pips-full {
     display: none;
@@ -3366,9 +3404,13 @@ button:disabled {
   }
   .felt-table-3d {
     transform: translate(-50%, -50%) rotateX(25deg) translateZ(0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
   .played-cards-row {
     transform: rotateX(12deg);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
   .stage-top {
     padding: calc(4px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 2px
@@ -3402,14 +3444,14 @@ button:disabled {
     padding-left: 6px;
   }
   .lvl-side {
-    font-size: 12px;
+    font-size: calc(12px * var(--ui-font-fix, 1));
   }
   .lvl-wild-chip {
-    font-size: 10.5px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
     padding: 1.5px 6px;
   }
   .lvl-round-chip {
-    font-size: 10px;
+    font-size: calc(10px * var(--ui-font-fix, 1));
   }
   .top-actions {
     display: none;
@@ -3424,28 +3466,32 @@ button:disabled {
     min-width: 28px;
     height: 28px;
     padding: 0 7px;
-    font-size: 12px;
+    font-size: calc(12px * var(--ui-font-fix, 1));
   }
   .seat-card {
-    min-width: 82px;
-    padding: 4px 8px 4px 10px;
+    min-width: 76px;
+    padding: 3px 7px 3px 9px;
+    gap: 6px;
     border-radius: calc(9px * var(--sq));
   }
   .seat-name {
-    font-size: 11px;
-    max-width: 56px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
+    max-width: 54px;
+  }
+  .seat-count {
+    font-size: calc(14px * var(--ui-font-fix, 1));
   }
   .seat-pos-2 {
-    top: calc(6px + env(safe-area-inset-top));
-    padding: 4px 10px 4px 12px;
+    top: calc(5px + env(safe-area-inset-top));
+    padding: 3px 9px 3px 10px;
   }
   .seat-pos-3 {
     left: calc(8px + env(safe-area-inset-left));
-    top: 34%;
+    top: 27%;
   }
   .seat-pos-1 {
     right: calc(8px + env(safe-area-inset-right));
-    top: 34%;
+    top: 27%;
   }
   .rules-card {
     width: min(680px, 96%);
@@ -3491,35 +3537,35 @@ button:disabled {
     transform: translate(0, 5px);
   }
   .played-combo-tag {
-    font-size: 9.5px;
+    font-size: calc(9.5px * var(--ui-font-fix, 1));
     padding: 1px 6px;
   }
   .play-slot-2 {
-    top: calc(50px + env(safe-area-inset-top));
+    top: calc(42px + env(safe-area-inset-top));
   }
   .play-slot-3 {
-    left: calc(118px + env(safe-area-inset-left));
-    top: 35%;
+    left: calc(108px + env(safe-area-inset-left));
+    top: 28%;
   }
   .play-slot-1 {
-    right: calc(118px + env(safe-area-inset-right));
-    top: 35%;
+    right: calc(108px + env(safe-area-inset-right));
+    top: 28%;
   }
   .play-slot-0 {
-    top: 39%;
+    top: 35%;
     transform: translate(-50%, -50%);
   }
   .player-dock {
-    gap: 4px;
-    padding: 4px calc(8px + env(safe-area-inset-right)) calc(11px + env(safe-area-inset-bottom))
+    gap: 3px;
+    padding: 2px calc(8px + env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom))
       calc(8px + env(safe-area-inset-left));
   }
   .action-dock {
-    min-height: 32px;
+    min-height: 28px;
   }
   .hand-area {
-    padding-top: 10px;
-    min-height: calc(var(--card-h) + 16px);
+    padding-top: 6px;
+    min-height: calc(var(--card-h) + 12px);
   }
   .hand-cols-track {
     gap: 0;
@@ -3572,20 +3618,22 @@ button:disabled {
   }
   .hand-col-pill {
     margin-top: 2px;
-    font-size: 10px;
-    padding: 2px 7px;
-    min-height: 20px;
+    font-size: calc(9.5px * var(--ui-font-fix, 1));
+    padding: 1px 5px;
+    min-height: 16px;
+    line-height: 1.1;
+    max-width: 100%;
   }
   .gd-btn {
-    height: 34px;
-    padding: 0 14px;
-    font-size: 12.5px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: calc(11.5px * var(--ui-font-fix, 1));
     border-radius: calc(9px * var(--sq));
   }
   .tool-pill {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 11px;
+    height: 27px;
+    padding: 0 9px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
   }
   .table-toast {
     bottom: calc(112px + env(safe-area-inset-bottom));
@@ -3600,15 +3648,18 @@ button:disabled {
     left: 50%;
     right: auto;
     bottom: auto;
+    width: 100vh;
     width: 100dvh;
+    width: var(--vvh, 100dvh);
     height: 100vw;
+    height: var(--vvw, 100vw);
     transform: translate(-50%, -50%) rotate(90deg);
     transform-origin: center center;
-    --stage-w: 100dvh;
-    --stage-h: 100vw;
-    --card-w: 50px;
+    --stage-w: var(--vvh, 100dvh);
+    --stage-h: var(--vvw, 100vw);
+    --card-w: clamp(40px, 12.2vw, 49px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: 17px;
+    --stack-step: clamp(11px, 3.1vw, 15px);
     --played-overlap: -18px;
   }
   .stage-top {
@@ -3642,14 +3693,14 @@ button:disabled {
     padding-left: 6px;
   }
   .lvl-side {
-    font-size: 12px;
+    font-size: calc(11.5px * var(--ui-font-fix, 1));
   }
   .lvl-wild-chip {
-    font-size: 10.5px;
+    font-size: calc(10px * var(--ui-font-fix, 1));
     padding: 1.5px 6px;
   }
   .lvl-round-chip {
-    font-size: 10px;
+    font-size: calc(9.5px * var(--ui-font-fix, 1));
   }
   .top-actions {
     display: none;
@@ -3662,34 +3713,42 @@ button:disabled {
   }
   .felt-table-3d {
     transform: translate(-50%, -50%) rotateX(25deg) translateZ(0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
   .played-cards-row {
     transform: rotateX(12deg);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
   }
   .seat-card {
-    min-width: 82px;
-    padding: 4px 8px 4px 10px;
+    min-width: 74px;
+    padding: 3px 7px 3px 8px;
+    gap: 6px;
     border-radius: calc(9px * var(--sq));
   }
   .seat-crest {
-    width: 26px;
-    height: 23px;
+    width: 22px;
+    height: 20px;
   }
   .seat-name {
-    font-size: 11px;
-    max-width: 56px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
+    max-width: 52px;
+  }
+  .seat-count {
+    font-size: calc(14px * var(--ui-font-fix, 1));
   }
   .seat-pos-2 {
-    top: 6px;
-    padding: 4px 10px 4px 12px;
+    top: 4px;
+    padding: 3px 9px 3px 10px;
   }
   .seat-pos-3 {
-    left: 10px;
-    top: 34%;
+    left: 8px;
+    top: 25%;
   }
   .seat-pos-1 {
-    right: 10px;
-    top: 34%;
+    right: 8px;
+    top: 25%;
   }
   .rules-card {
     width: min(680px, 96%);
@@ -3740,31 +3799,35 @@ button:disabled {
     font-size: 16px;
     transform: translate(0, 5px);
   }
+  .played-combo-tag {
+    font-size: calc(9.5px * var(--ui-font-fix, 1));
+    padding: 1px 6px;
+  }
   .play-slot-2 {
-    top: 48px;
+    top: 40px;
   }
   .play-slot-3 {
-    left: 116px;
-    top: 35%;
+    left: 104px;
+    top: 26%;
   }
   .play-slot-1 {
-    right: 116px;
-    top: 35%;
+    right: 104px;
+    top: 26%;
   }
   .play-slot-0 {
-    top: 39%;
+    top: 34%;
     transform: translate(-50%, -50%);
   }
   .player-dock {
-    gap: 4px;
-    padding: 4px 10px 9px;
+    gap: 3px;
+    padding: 2px 8px 6px;
   }
   .action-dock {
-    min-height: 32px;
+    min-height: 28px;
   }
   .hand-area {
-    padding-top: 10px;
-    min-height: calc(var(--card-h) + 16px);
+    padding-top: 6px;
+    min-height: calc(var(--card-h) + 12px);
   }
   .hand-cols-track {
     gap: 0;
@@ -3813,18 +3876,26 @@ button:disabled {
     height: 100%;
   }
   .pcard.is-selected {
-    transform: translateY(-10px);
+    transform: translateY(-9px);
+  }
+  .hand-col-pill {
+    margin-top: 2px;
+    font-size: calc(9px * var(--ui-font-fix, 1));
+    padding: 1px 4px;
+    min-height: 15px;
+    line-height: 1.1;
+    max-width: 100%;
   }
   .gd-btn {
-    height: 34px;
-    padding: 0 14px;
-    font-size: 12.5px;
+    height: 29px;
+    padding: 0 11px;
+    font-size: calc(11.5px * var(--ui-font-fix, 1));
     border-radius: calc(9px * var(--sq));
   }
   .tool-pill {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 11px;
+    height: 26px;
+    padding: 0 8px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
   }
   .table-toast {
     bottom: 108px;
@@ -4311,6 +4382,7 @@ button:disabled {
 /* ---------------- 私有后台控制台 & 错误边界（黑金包间 · 苹果连续圆角） ---------------- */
 
 .err-boundary-wrap {
+  min-height: 100vh;
   min-height: 100dvh;
   display: grid;
   place-items: center;
@@ -4345,6 +4417,7 @@ button:disabled {
 }
 
 .adm-root {
+  min-height: 100vh;
   min-height: 100dvh;
   background:
     radial-gradient(ellipse 80% 50% at 50% -6%, rgba(28, 56, 44, 0.56) 0%, transparent 64%),

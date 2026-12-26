@@ -5,7 +5,7 @@
 import type { AiDifficulty, Combo, ComboType, GameConfig, MatchMode, Rank, Suit } from './types.ts';
 
 export const APP_BRAND_NAME = '满级掼蛋';
-export const APP_VERSION = 'v0.5.0';
+export const APP_VERSION = 'v0.5.1';
 
 export const AI_DIFFICULTIES: readonly AiDifficulty[] = ['easy', 'normal', 'hard', 'master'];
 

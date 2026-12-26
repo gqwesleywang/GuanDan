@@ -8,7 +8,7 @@
 
 import { memo } from 'react';
 import { cardRank, cardSuit, isJoker, isRedSuit, isWildcard } from '../../engine/cards.ts';
-import { RANK_LABEL, SUIT_SYMBOL } from '../../engine/config.ts';
+import { RANK_LABEL } from '../../engine/config.ts';
 import type { CardId, LevelRank, Rank, Suit, WildBinding } from '../../engine/types.ts';
 import { squircleRectPath } from './squirclePath.ts';
 
@@ -83,6 +83,21 @@ function SuitGlyph({
     />
   );
 }
+
+/** 跨平台纯矢量单色花色图标（避免安卓/鸿蒙/Windows 将 ♥♠♣♦ 替换成彩色 Emoji） */
+export const SuitIcon = memo(function SuitIcon({
+  suit,
+  className = 'suit-svg-icon',
+}: {
+  suit: Suit;
+  className?: string;
+}) {
+  return (
+    <svg className={className} viewBox="-10 -10.5 20 21" aria-hidden="true" focusable="false">
+      <SuitGlyph suit={suit} x={0} y={0} scale={0.96} color="currentColor" />
+    </svg>
+  );
+});
 
 /** 真实扑克 2~10 标准花色点位坐标（基于中心画布 100x140，预留左右角标安全区 x<28 / x>72，格式 [x, y, flip]） */
 const PIP_LAYOUTS: Record<number, readonly (readonly [number, number, boolean])[]> = {
@@ -682,21 +697,32 @@ function AceOfSpadesArt({ color }: { color: string }) {
   );
 }
 
-function CardArtwork({ rank, suit, color }: { rank: Rank; suit: Suit; color: string }) {
+function CardArtwork({
+  cardId,
+  rank,
+  suit,
+  color,
+}: {
+  cardId: CardId;
+  rank: Rank;
+  suit: Suit;
+  color: string;
+}) {
   if (rank >= 15) return <JokerArt isBig={rank === 16} />;
   if (rank === 14) {
     if (suit === 0) return <AceOfSpadesArt color={color} />;
     return <SuitGlyph suit={suit} x={50} y={70} scale={2.6} color={color} />;
   }
   if (rank === 11 || rank === 12 || rank === 13) {
+    const clipId = `court-clip-${cardId}`;
     return (
       <g>
         <path d={squircleRectPath(26.5, 16, 47, 108, 3)} fill="#fffdf8" stroke="#c89632" strokeWidth="1.35" />
         <path d={squircleRectPath(28.5, 18.2, 43, 103.6, 1.8)} fill="none" stroke="#c89632" strokeWidth="0.55" opacity="0.48" />
-        <clipPath id={`court-clip-${rank}-${suit}`}>
+        <clipPath id={clipId}>
           <path d={squircleRectPath(27.5, 17.2, 45, 105.6, 1.6)} />
         </clipPath>
-        <g clipPath={`url(#court-clip-${rank}-${suit})`}>
+        <g clipPath={`url(#${clipId})`}>
           <g transform="translate(50 70) scale(0.8 1) translate(-50 -70)">
             <CourtHalf rank={rank} suit={suit} color={color} />
             <g transform="rotate(180 50 70)">
@@ -754,7 +780,6 @@ export const PlayingCard = memo(function PlayingCard({
   const rankStr = joker ? 'J\nO\nC\nK\nE\nR' : RANK_LABEL[rank];
   const isTen = !joker && rank === 10;
   const suitOpticalBoost = !joker && (suit === 0 || suit === 3);
-  const suitStr = SUIT_SYMBOL[suit];
 
   const cls = [
     'pcard',
@@ -785,7 +810,7 @@ export const PlayingCard = memo(function PlayingCard({
         <span className={`pcard-rank${isTen ? ' is-ten' : ''}`}>{rankStr}</span>
         {!joker ? (
           <span className={`pcard-suit${suitOpticalBoost ? ' is-optical-boost' : ''}`}>
-            {suitStr}
+            <SuitIcon suit={suit} />
           </span>
         ) : null}
       </div>
@@ -796,7 +821,7 @@ export const PlayingCard = memo(function PlayingCard({
           <span className={`pcard-rank${isTen ? ' is-ten' : ''}`}>{rankStr}</span>
           {!joker ? (
             <span className={`pcard-suit${suitOpticalBoost ? ' is-optical-boost' : ''}`}>
-              {suitStr}
+              <SuitIcon suit={suit} />
             </span>
           ) : null}
         </div>
@@ -807,17 +832,31 @@ export const PlayingCard = memo(function PlayingCard({
       {/* 中央真实扑克图案 */}
       {size === 'xs' ? (
         <div className="pcard-center" aria-hidden="true">
-          <span className="pcard-big-suit">{joker ? (isBig ? '★' : '☆') : suitStr}</span>
+          <span className="pcard-big-suit">
+            {joker ? (
+              <svg className="suit-svg-icon" viewBox="0 0 20 20" aria-hidden="true">
+                <path
+                  d="M10 2.2 L12.4 7.1 L17.8 7.8 L13.8 11.6 L14.8 17 L10 14.3 L5.2 17 L6.2 11.6 L2.2 7.8 L7.6 7.1 Z"
+                  fill={isBig ? 'currentColor' : 'none'}
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            ) : (
+              <SuitIcon suit={suit} />
+            )}
+          </span>
         </div>
       ) : (
         <svg className="pcard-art" viewBox="0 0 100 140" aria-hidden="true">
-          <CardArtwork rank={rank} suit={suit} color={color} />
+          <CardArtwork cardId={cardId} rank={rank} suit={suit} color={color} />
         </svg>
       )}
 
       {wildAs ? (
         <span className="pcard-wild-as">
-          {SUIT_SYMBOL[wildAs.asSuit]}
+          <SuitIcon suit={wildAs.asSuit} className="suit-svg-icon is-inline" />
           {RANK_LABEL[wildAs.asRank]}
         </span>
       ) : null}

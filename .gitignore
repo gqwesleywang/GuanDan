@@ -4,6 +4,7 @@ dist
 *.log
 .tmp
 .guandan-data
+.wrangler
 Refs/
 
 

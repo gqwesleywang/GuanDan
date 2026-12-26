@@ -62,6 +62,7 @@ import {
 import { recordLocalAndSyncRound } from './statsClient.ts';
 import { useClientStore } from './store.ts';
 import type { GameSettings } from './store.ts';
+import { installViewportAndFontGuard } from './viewportGuard.ts';
 
 const LS_NAME_KEY = 'happy-guandan:player-name:v1';
 const LS_DEVICE_TAG_KEY = 'happy-guandan:device-tag:v1';
@@ -247,6 +248,22 @@ function GameApp() {
       context: liveCtxRef.current,
     }));
 
+    const uninstallViewportGuard = installViewportAndFontGuard((rep) => {
+      reportClientIssue({
+        kind: 'layout_anomaly',
+        severity: 'info',
+        message: `检测到系统/浏览器字号放大 ${rep.scale}×，已自动反向补偿至 ${rep.fix}×`,
+        fingerprint: `layout_anomaly:font-scale:${Math.round(rep.scale * 10)}`,
+        playerName: playerNameRef.current,
+        context: {
+          measuredPx: rep.measuredPx,
+          rootPx: rep.rootPx,
+          scale: rep.scale,
+          fix: rep.fix,
+        },
+      });
+    });
+
     const client = new LanClient();
     lanRef.current = client;
     client.setDeviceProvider(() =>
@@ -317,6 +334,7 @@ function GameApp() {
       window.clearTimeout(visitTimer);
       unsubAi();
       uninstallErrors();
+      uninstallViewportGuard();
       unsub();
       client.dispose();
       lanRef.current = null;
