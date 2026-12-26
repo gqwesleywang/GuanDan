@@ -4,7 +4,7 @@
 
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { partnerOf, teamOf } from '../engine/cards.ts';
-import { APP_VERSION, PLACE_LABEL, formatComboBadge } from '../engine/config.ts';
+import { AI_DIFFICULTY_LABEL, APP_VERSION, PLACE_LABEL, formatComboBadge } from '../engine/config.ts';
 import { suggestLeadCombos } from '../engine/rules/ai.ts';
 import {
   findAllBombs,
@@ -15,6 +15,7 @@ import {
 import { eligibleReturnCards, eligibleTributeCards } from '../engine/rules/tribute.ts';
 import type { Action, CardId, GameEvent, MatchMode, Seat } from '../engine/types.ts';
 import type { AiSpeed } from '../shared/lanProtocol.ts';
+import { computePointsDelta } from '../shared/leaderboard.ts';
 import {
   playEvents,
   playSound,
@@ -33,8 +34,8 @@ import { SettlementModal } from './components/SettlementModal.tsx';
 import { TableCenterMotif, TableCornerHaitang } from './components/TableArt.tsx';
 import { TableVfx } from './components/TableVfx.tsx';
 
-const DevWorkbench = lazy(() =>
-  import('./components/DevWorkbench.tsx').then((m) => ({ default: m.DevWorkbench })),
+const AdminConsolePage = lazy(() =>
+  import('./components/AdminConsolePage.tsx').then((m) => ({ default: m.AdminConsolePage })),
 );
 const LeaderboardModal = lazy(() =>
   import('./components/LeaderboardModal.tsx').then((m) => ({ default: m.LeaderboardModal })),
@@ -48,6 +49,16 @@ import {
 } from './graphicsQuality.ts';
 import { LanClient, fetchLanInfo } from './net/lanClient.ts';
 import type { LanClientState, LanInfo } from './net/lanClient.ts';
+import {
+  collectDeviceTelemetry,
+  fetchAndApplyGlobalAiParams,
+  getOrCreateClientId,
+  installGlobalErrorCollectors,
+  isAdminRoute,
+  postTelemetry,
+  reportClientIssue,
+  subscribeAiParamsSync,
+} from './net/telemetry.ts';
 import { recordLocalAndSyncRound } from './statsClient.ts';
 import { useClientStore } from './store.ts';
 import type { GameSettings } from './store.ts';
@@ -149,18 +160,6 @@ function savePlayerName(name: string): void {
   }
 }
 
-function hasDevQueryParam(): boolean {
-  try {
-    if (typeof window === 'undefined') return false;
-    const sp = new URLSearchParams(window.location.search);
-    if (sp.get('dev') === '1' || sp.get('ai-tuner') === '1') return true;
-    const path = window.location.pathname.replace(/\/+$/, '');
-    return path === '/dev' || path === '/workbench' || window.location.hash === '#dev';
-  } catch {
-    return false;
-  }
-}
-
 function vfxFromEvents(events: readonly GameEvent[]): Omit<TableVfxTrigger, 'id'> | null {
   for (const e of events) {
     if (e.t === 'play') {
@@ -177,9 +176,11 @@ function vfxFromEvents(events: readonly GameEvent[]): Omit<TableVfxTrigger, 'id'
   return null;
 }
 
-export function App() {
+function GameApp() {
   const [inSolo, setInSolo] = useState(false);
   const [playerName, setPlayerName] = useState<string>(() => loadPlayerName());
+  const playerNameRef = useRef<string>(playerName);
+  const highEntropyModelRef = useRef<string | undefined>(undefined);
   const hasCustomNameRef = useRef<boolean>(hasSavedCustomName());
   const [lanInfo, setLanInfo] = useState<LanInfo | null>(null);
   const lanRef = useRef<LanClient | null>(null);
@@ -206,7 +207,6 @@ export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showRules, setShowRules] = useState(false);
   const [showLeaderboard, setShowLeaderboard] = useState(false);
-  const [showDev, setShowDev] = useState<boolean>(hasDevQueryParam);
   const [fullscreen, setFullscreen] = useState(false);
   const [vfx, setVfx] = useState<TableVfxTrigger | null>(null);
   const [countdownTick, setCountdownTick] = useState<{ deadline: number; sec: number } | null>(null);
@@ -214,29 +214,78 @@ export function App() {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const vfxSeqRef = useRef(1);
   const lastEventKeyRef = useRef<string | null>(null);
-  const roundTelemetryRef = useRef<{ dealKey: string; bombs: number; antiTribute: boolean; recorded: boolean }>({
+  const roundTelemetryRef = useRef<{
+    dealKey: string;
+    bombs: number;
+    antiTribute: boolean;
+    recorded: boolean;
+    invalidErrors: number;
+  }>({
     dealKey: '',
     bombs: 0,
     antiTribute: false,
     recorded: false,
+    invalidErrors: 0,
+  });
+  const liveCtxRef = useRef<Record<string, string | number | boolean>>({
+    screen: 'lobby',
+    difficulty: cs.settings.aiDifficulty,
+    mode: cs.settings.matchMode,
   });
 
   const autoQuality = useMemo(() => detectAutoGraphicsQuality(), []);
   const quality = resolveGraphicsQuality(cs.settings.graphicsQuality, autoQuality);
   const profile = GRAPHICS_PROFILES[quality];
 
-  /* ---------------- 局域网连接（仅当存在联机后端时启用，纯静态托管安静降级单机） ---------------- */
+  /* ---------------- 联机连接、远程 AI 参数同步与全站遥测初始化 ---------------- */
   useEffect(() => {
+    void fetchAndApplyGlobalAiParams();
+    const unsubAi = subscribeAiParamsSync();
+
+    const uninstallErrors = installGlobalErrorCollectors(() => ({
+      playerName: playerNameRef.current,
+      context: liveCtxRef.current,
+    }));
+
     const client = new LanClient();
     lanRef.current = client;
+    client.setDeviceProvider(() =>
+      collectDeviceTelemetry(
+        playerNameRef.current,
+        getOrCreateDeviceTag(),
+        highEntropyModelRef.current,
+      ),
+    );
     const unsub = client.subscribe((s) => setLanState(s));
     let cancelled = false;
+
+    const visitTimer = window.setTimeout(() => {
+      if (cancelled) return;
+      postTelemetry({
+        type: 'VISIT',
+        device: collectDeviceTelemetry(
+          playerNameRef.current,
+          getOrCreateDeviceTag(),
+          highEntropyModelRef.current,
+        ),
+        activity: '大厅空闲',
+      });
+    }, 450);
+
     void fetchLanInfo().then((info) => {
       if (cancelled) return;
       if (info) {
         setLanInfo(info);
         if (!hasCustomNameRef.current && info.localDeviceName) {
-          setPlayerName(info.localDeviceName.slice(0, 14));
+          const nextName = info.localDeviceName.slice(0, 14);
+          playerNameRef.current = nextName;
+          setPlayerName(nextName);
+          postTelemetry({
+            type: 'HEARTBEAT',
+            clientId: getOrCreateClientId(),
+            playerName: nextName,
+            activity: '大厅空闲',
+          });
         }
         client.connect();
       }
@@ -249,8 +298,14 @@ export function App() {
         .getHighEntropyValues(['model'])
         .then((vals) => {
           const model = vals.model?.trim();
-          if (model && model.length > 0 && !hasCustomNameRef.current) {
-            setPlayerName(`${model.slice(0, 9)}·${getOrCreateDeviceTag()}`.slice(0, 14));
+          if (model && model.length > 0) {
+            highEntropyModelRef.current = model;
+            if (!hasCustomNameRef.current) {
+              const nextName = `${model.slice(0, 9)}·${getOrCreateDeviceTag()}`.slice(0, 14);
+              playerNameRef.current = nextName;
+              setPlayerName(nextName);
+            }
+            client.identifyNow();
           }
         })
         .catch(() => {
@@ -259,6 +314,9 @@ export function App() {
     }
     return () => {
       cancelled = true;
+      window.clearTimeout(visitTimer);
+      unsubAi();
+      uninstallErrors();
       unsub();
       client.dispose();
       lanRef.current = null;
@@ -298,6 +356,103 @@ export function App() {
   const dealSeq = isLanMatch ? snap.dealSeq : cs.dealSeq;
   const events = isLanMatch ? snap.lastEvents : cs.lastEvents;
   const activeDifficulty = isLanMatch ? snap.aiDifficulty : cs.settings.aiDifficulty;
+
+  const currentActivity = useMemo(() => {
+    if (snap !== null) {
+      return snap.phase === 'playing'
+        ? `房间 #${snap.code} 对局中`
+        : snap.phase === 'ended'
+          ? `房间 #${snap.code} 结算`
+          : `房间 #${snap.code} 等候`;
+    }
+    if (inSolo) return `单人·${AI_DIFFICULTY_LABEL[cs.settings.aiDifficulty]}`;
+    return '大厅空闲';
+  }, [snap, inSolo, cs.settings.aiDifficulty]);
+
+  // 实时心跳（45s 仅可见页签上报）
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      postTelemetry({
+        type: 'HEARTBEAT',
+        clientId: getOrCreateClientId(),
+        playerName: playerNameRef.current,
+        activity: currentActivity,
+      });
+    }, 45_000);
+    return () => window.clearInterval(timer);
+  }, [currentActivity]);
+
+  // 同步当前牌桌上下文，供自动 Bug 捕获携带精准现场
+  useEffect(() => {
+    liveCtxRef.current = {
+      screen: isLobbyVisible ? 'lobby' : isLanMatch ? 'lan_table' : 'solo_table',
+      difficulty: activeDifficulty,
+      mode: g.config.mode,
+      phase: g.phase,
+      round: g.round,
+      step: g.step,
+      layout: cs.settings.handLayout,
+      handCount: g.hands[mySeat].length,
+    };
+  }, [isLobbyVisible, isLanMatch, activeDifficulty, g.config.mode, g.phase, g.round, g.step, g.hands, mySeat, cs.settings.handLayout]);
+
+  // 进入牌桌后一次性检测是否存在水平溢出等小屏布局异常
+  const layoutCheckedRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (isLobbyVisible || layoutCheckedRef.current || typeof window === 'undefined') return;
+    layoutCheckedRef.current = true;
+    const timer = window.setTimeout(() => {
+      const overflowPx = document.documentElement.scrollWidth - window.innerWidth;
+      if (overflowPx > 8) {
+        reportClientIssue({
+          kind: 'layout_anomaly',
+          severity: 'info',
+          message: `牌桌视口出现水平溢出 ${overflowPx}px`,
+          fingerprint: `layout_anomaly:overflow:${window.innerWidth}x${window.innerHeight}`,
+          playerName: playerNameRef.current,
+          context: {
+            overflowPx,
+            dpr: window.devicePixelRatio || 1,
+            layout: cs.settings.handLayout,
+          },
+        });
+      }
+    }, 650);
+    return () => window.clearTimeout(timer);
+  }, [isLobbyVisible, cs.settings.handLayout]);
+
+  // 单机 AI 潜在卡死看门狗（轮到电脑超 9s 未出牌自动报警）
+  useEffect(() => {
+    if (isLobbyVisible || isLanMatch || dealingPauseAi) return;
+    const pendingActor =
+      g.phase === 'tribute' && g.tribute
+        ? g.tribute.pendingTribute[0] ?? null
+        : g.phase === 'returnTribute' && g.tribute
+          ? g.tribute.pendingReturn[0] ?? null
+          : g.phase === 'playing'
+            ? g.turn
+            : null;
+    if (pendingActor === null || pendingActor === 0) return;
+    const timer = window.setTimeout(() => {
+      reportClientIssue({
+        kind: 'ai_stall',
+        severity: 'error',
+        message: `单机 AI 座位 ${pendingActor} 超过 9 秒未响应`,
+        fingerprint: `ai_stall:${g.phase}:${activeDifficulty}`,
+        playerName: playerNameRef.current,
+        context: {
+          phase: g.phase,
+          actor: pendingActor,
+          difficulty: activeDifficulty,
+          step: g.step,
+          handCount: g.hands[pendingActor].length,
+        },
+      });
+    }, 9_000);
+    return () => window.clearTimeout(timer);
+  }, [isLobbyVisible, isLanMatch, dealingPauseAi, g, activeDifficulty]);
   const seatNames = useMemo(
     () => (isLanMatch ? snap.seats.map((s) => s.name) : undefined),
     [isLanMatch, snap],
@@ -362,7 +517,13 @@ export function App() {
     if (isLobbyVisible || events.length === 0) return;
     const dealKey = `${isLanMatch ? snap.roomId : 'solo'}:${dealSeq}:${g.round}`;
     if (roundTelemetryRef.current.dealKey !== dealKey) {
-      roundTelemetryRef.current = { dealKey, bombs: 0, antiTribute: false, recorded: false };
+      roundTelemetryRef.current = {
+        dealKey,
+        bombs: 0,
+        antiTribute: false,
+        recorded: false,
+        invalidErrors: 0,
+      };
     }
     const eventKey = `${dealKey}:${g.step}`;
     if (eventKey === lastEventKeyRef.current) return;
@@ -399,7 +560,13 @@ export function App() {
     const dealKey = `solo:${dealSeq}:${g.round}`;
     if (roundTelemetryRef.current.dealKey === dealKey && roundTelemetryRef.current.recorded) return;
     if (roundTelemetryRef.current.dealKey !== dealKey) {
-      roundTelemetryRef.current = { dealKey, bombs: 0, antiTribute: false, recorded: false };
+      roundTelemetryRef.current = {
+        dealKey,
+        bombs: 0,
+        antiTribute: false,
+        recorded: false,
+        invalidErrors: 0,
+      };
     }
     roundTelemetryRef.current.recorded = true;
     const sum = g.roundSummary;
@@ -407,11 +574,11 @@ export function App() {
     const won = sum.winningTeam === myTeam;
     const placeIdx = sum.finishOrder.indexOf(mySeat);
     const place = (placeIdx >= 0 ? placeIdx + 1 : 4) as 1 | 2 | 3 | 4;
-    void recordLocalAndSyncRound({
+    const roundInput = {
       playerName,
       mode: g.config.mode,
       difficulty: cs.settings.aiDifficulty,
-      source: 'solo',
+      source: 'solo' as const,
       won,
       place,
       isDoubleUp: won && sum.isDoubleDown,
@@ -420,19 +587,54 @@ export function App() {
       antiTribute: roundTelemetryRef.current.antiTribute,
       bombsPlayed: roundTelemetryRef.current.bombs,
       levelGain: won ? sum.levelGain : 0,
+    };
+    void recordLocalAndSyncRound(roundInput);
+    postTelemetry({
+      type: 'ROUND_RESULT',
+      roundId: `solo-${getOrCreateClientId()}-${dealSeq}-${g.round}-${g.seed}`,
+      clientId: getOrCreateClientId(),
+      playerName,
+      mode: 'solo',
+      matchMode: g.config.mode,
+      difficulty: cs.settings.aiDifficulty,
+      won,
+      place,
+      isDoubleUp: roundInput.isDoubleUp,
+      isDoubleDown: roundInput.isDoubleDown,
+      passedA: roundInput.passedA,
+      antiTribute: roundInput.antiTribute,
+      bombsPlayed: roundInput.bombsPlayed,
+      levelGain: roundInput.levelGain,
+      pointsDelta: computePointsDelta(roundInput),
     });
-  }, [isLobbyVisible, isLanMatch, g.phase, g.roundSummary, g.config.mode, g.round, dealSeq, mySeat, playerName, cs.settings.aiDifficulty]);
+  }, [isLobbyVisible, isLanMatch, g.phase, g.roundSummary, g.config.mode, g.round, g.seed, dealSeq, mySeat, playerName, cs.settings.aiDifficulty]);
 
-  // 牌桌错误/状态提示（黑金 Toast，自动淡出）
+  // 牌桌错误/状态提示（黑金 Toast，自动淡出 + 单局高频交互受阻自动记录）
   const tableToastMsg = isLanMatch ? lanState.error : cs.lastError;
   useEffect(() => {
     if (isLobbyVisible || !tableToastMsg) return;
+    if (!isLanMatch) {
+      roundTelemetryRef.current.invalidErrors += 1;
+      if (roundTelemetryRef.current.invalidErrors === 3) {
+        reportClientIssue({
+          kind: 'interaction_error',
+          severity: 'warn',
+          message: `单局连续出牌受阻 3 次：${tableToastMsg}`,
+          fingerprint: `interaction_error:${tableToastMsg.slice(0, 48)}`,
+          playerName: playerNameRef.current,
+          context: {
+            ...liveCtxRef.current,
+            lastPlayType: g.lastPlay?.combo.type ?? 'lead',
+          },
+        });
+      }
+    }
     const timer = window.setTimeout(() => {
       if (isLanMatch) lanRef.current?.clearError();
       else dispatch({ t: 'CLEAR_ERROR' });
     }, isLanMatch ? 3200 : 2400);
     return () => window.clearTimeout(timer);
-  }, [isLobbyVisible, isLanMatch, tableToastMsg, dispatch]);
+  }, [isLobbyVisible, isLanMatch, tableToastMsg, dispatch, g.lastPlay]);
 
   const myHand = g.hands[mySeat];
   const isMyTurn = useMemo(() => {
@@ -606,7 +808,7 @@ export function App() {
 
   // 桌面快捷键
   useEffect(() => {
-    if (isLobbyVisible || showSettings || showRules || showLeaderboard || showDev) return;
+    if (isLobbyVisible || showSettings || showRules || showLeaderboard) return;
     const onKey = (e: KeyboardEvent): void => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (e.key === 'Escape') {
@@ -629,7 +831,6 @@ export function App() {
     showSettings,
     showRules,
     showLeaderboard,
-    showDev,
     g.phase,
     g.lastPlay,
     isMyTurn,
@@ -658,8 +859,10 @@ export function App() {
   const handleChangeName = useCallback((name: string) => {
     const clipped = name.slice(0, 14);
     hasCustomNameRef.current = clipped.trim().length > 0;
+    playerNameRef.current = clipped;
     setPlayerName(clipped);
     savePlayerName(clipped);
+    lanRef.current?.identifyNow();
   }, []);
 
   const handleSoloStart = useCallback(() => {
@@ -721,7 +924,7 @@ export function App() {
         }
       }}
       onContextMenu={(e) => {
-        if (isLobbyVisible || isFinished || showSettings || showRules || showLeaderboard || showDev) return;
+        if (isLobbyVisible || isFinished || showSettings || showRules || showLeaderboard) return;
         e.preventDefault();
         if (g.phase === 'playing' && isMyTurn && legalCombos.length > 0) {
           handlePlay();
@@ -940,13 +1143,18 @@ export function App() {
         </Suspense>
       ) : null}
 
-      {showDev ? (
-        <Suspense fallback={null}>
-          <DevWorkbench onClose={() => setShowDev(false)} />
-        </Suspense>
-      ) : null}
-
       <span className="stage-version">{APP_VERSION}</span>
     </div>
   );
+}
+
+export function App() {
+  if (isAdminRoute()) {
+    return (
+      <Suspense fallback={null}>
+        <AdminConsolePage />
+      </Suspense>
+    );
+  }
+  return <GameApp />;
 }

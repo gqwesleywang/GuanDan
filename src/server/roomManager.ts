@@ -22,6 +22,9 @@ import type {
   RoomSummary,
   ServerMsg,
 } from '../shared/lanProtocol.ts';
+import { computePointsDelta } from '../shared/leaderboard.ts';
+import { sanitizeDeviceTelemetry } from '../shared/observer.ts';
+import type { NetworkMeta, ObserverLiveRoom, ObserverStore } from '../shared/observer.ts';
 
 export interface ClientConnection {
   send(msg: ServerMsg): void;
@@ -30,6 +33,7 @@ export interface ClientConnection {
 
 interface InternalSeat extends RoomSeatInfo {
   token: string | null;
+  clientId: string | null;
   consecutiveTimeouts: number;
 }
 
@@ -59,6 +63,8 @@ interface ClientBinding {
   conn: ClientConnection;
   roomId: string | null;
   playerId: string | null;
+  clientId: string | null;
+  network: NetworkMeta;
   rateTokens: number;
   lastRateTs: number;
   violations: number;
@@ -145,9 +151,12 @@ function createEmptySeat(seat: Seat): InternalSeat {
     isHost: false,
     trustee: false,
     token: null,
+    clientId: null,
     consecutiveTimeouts: 0,
   };
 }
+
+const EMPTY_NET: NetworkMeta = { ip: '', country: '', region: '', city: '', isp: '' };
 
 export class RoomManager {
   private readonly rooms = new Map<string, InternalRoom>();
@@ -158,24 +167,29 @@ export class RoomManager {
   private readonly disconnectedPruneMs: number;
   private readonly allowClientSeed: boolean;
   private readonly statsStore: StatsStore | null;
+  readonly observer: ObserverStore | null;
 
   constructor(opts?: {
     humanTimeoutMs?: number;
     disconnectedPruneMs?: number;
     allowClientSeed?: boolean;
     statsStore?: StatsStore | null;
+    observer?: ObserverStore | null;
   }) {
     this.humanTimeoutMs = opts?.humanTimeoutMs ?? 25_000;
     this.disconnectedPruneMs = opts?.disconnectedPruneMs ?? 10 * 60 * 1000;
     this.allowClientSeed = opts?.allowClientSeed ?? false;
     this.statsStore = opts?.statsStore ?? null;
+    this.observer = opts?.observer ?? null;
   }
 
-  registerClient(conn: ClientConnection): void {
+  registerClient(conn: ClientConnection, network: NetworkMeta = EMPTY_NET): void {
     this.clients.set(conn, {
       conn,
       roomId: null,
       playerId: null,
+      clientId: null,
+      network,
       rateTokens: RATE_BURST,
       lastRateTs: Date.now(),
       violations: 0,
@@ -187,6 +201,10 @@ export class RoomManager {
     const binding = this.clients.get(conn);
     if (!binding) return;
     this.clients.delete(conn);
+
+    if (binding.clientId) {
+      this.observer?.setWsPresence(binding.clientId, null);
+    }
 
     if (binding.playerId !== null && this.playerConns.get(binding.playerId) === conn) {
       this.playerConns.delete(binding.playerId);
@@ -244,6 +262,9 @@ export class RoomManager {
     }
     try {
       switch (msg.type) {
+        case 'IDENTIFY':
+          this.handleIdentify(conn, msg);
+          return;
         case 'LIST_ROOMS':
           conn.send({ type: 'ROOM_LIST', rooms: this.listSummaries() });
           return;
@@ -328,6 +349,54 @@ export class RoomManager {
     return list;
   }
 
+  listLiveRoomDetails(): ObserverLiveRoom[] {
+    const out: ObserverLiveRoom[] = [];
+    for (const r of this.rooms.values()) {
+      out.push({
+        code: r.code,
+        name: r.name,
+        phase: r.phase,
+        round: r.round,
+        matchMode: r.matchMode,
+        aiDifficulty: r.aiDifficulty,
+        seats: r.seats.map((s) => ({
+          seat: s.seat,
+          mode: s.mode,
+          name: s.name,
+          connected: s.connected,
+          isHost: s.isHost,
+          clientId: s.clientId,
+        })) as ObserverLiveRoom['seats'],
+      });
+    }
+    return out;
+  }
+
+  private handleIdentify(
+    conn: ClientConnection,
+    msg: Extract<ClientMsg, { type: 'IDENTIFY' }>,
+  ): void {
+    const binding = this.clients.get(conn);
+    if (!binding) return;
+    const dev = sanitizeDeviceTelemetry(msg.device);
+    if (!dev) return;
+    binding.clientId = dev.clientId;
+    const room = binding.roomId ? this.rooms.get(binding.roomId) : null;
+    const activity = room
+      ? room.phase === 'playing'
+        ? `房间 #${room.code} 对局中`
+        : room.phase === 'ended'
+          ? `房间 #${room.code} 结算`
+          : `房间 #${room.code} 等候`
+      : '大厅空闲';
+    if (room && binding.playerId) {
+      const seat = room.seats.find((s) => s.playerId === binding.playerId);
+      if (seat) seat.clientId = dev.clientId;
+    }
+    this.observer?.recordVisit(dev, binding.network, activity, Date.now(), false);
+    this.observer?.setWsPresence(dev.clientId, activity);
+  }
+
   dispose(): void {
     for (const r of this.rooms.values()) {
       this.clearTimers(r);
@@ -410,6 +479,7 @@ export class RoomManager {
       isHost: true,
       trustee: false,
       token,
+      clientId: binding.clientId,
       consecutiveTimeouts: 0,
     };
 
@@ -440,6 +510,9 @@ export class RoomManager {
     binding.roomId = id;
     binding.playerId = playerId;
     this.playerConns.set(playerId, conn);
+    if (binding.clientId) {
+      this.observer?.setWsPresence(binding.clientId, `房间 #${code} 等候`);
+    }
 
     this.broadcastRoomState(room);
     this.broadcastRoomList();
@@ -493,12 +566,16 @@ export class RoomManager {
       isHost: false,
       trustee: false,
       token,
+      clientId: binding.clientId,
       consecutiveTimeouts: 0,
     };
 
     binding.roomId = room.id;
     binding.playerId = playerId;
     this.playerConns.set(playerId, conn);
+    if (binding.clientId) {
+      this.observer?.setWsPresence(binding.clientId, `房间 #${room.code} 等候`);
+    }
 
     this.broadcastRoomState(room);
     this.broadcastRoomList();
@@ -531,7 +608,14 @@ export class RoomManager {
 
     binding.roomId = room.id;
     binding.playerId = seat.playerId;
+    if (binding.clientId && !seat.clientId) seat.clientId = binding.clientId;
     this.playerConns.set(seat.playerId, conn);
+    if (seat.clientId) {
+      this.observer?.setWsPresence(
+        seat.clientId,
+        room.phase === 'playing' ? `房间 #${room.code} 对局中` : `房间 #${room.code} 等候`,
+      );
+    }
 
     this.scheduleNextAutoStep(room);
     this.broadcastRoomState(room);
@@ -569,6 +653,7 @@ export class RoomManager {
         isHost: false,
         trustee: false,
         token: null,
+        clientId: null,
         consecutiveTimeouts: 0,
       };
       this.syncHostOnDisconnect(room);
@@ -670,6 +755,7 @@ export class RoomManager {
           isHost: false,
           trustee: false,
           token: null,
+          clientId: null,
           consecutiveTimeouts: 0,
         }
       : createEmptySeat(target);
@@ -718,6 +804,7 @@ export class RoomManager {
           isHost: false,
           trustee: false,
           token: null,
+          clientId: null,
           consecutiveTimeouts: 0,
         };
       }
@@ -827,19 +914,41 @@ export class RoomManager {
   }
 
   private recordLanRoundStats(room: InternalRoom, state: GameState): void {
-    if (!this.statsStore || !state.roundSummary) return;
+    if (!state.roundSummary) return;
     const summary = state.roundSummary;
+    const now = Date.now();
+    const participants: Array<{
+      clientId: string | null;
+      name: string;
+      isAi: boolean;
+      won: boolean;
+      place: 1 | 2 | 3 | 4;
+      pointsDelta: number;
+    }> = [];
+    const perPlayer: Array<{
+      clientId: string;
+      playerName: string;
+      won: boolean;
+      place: 1 | 2 | 3 | 4;
+      isDoubleUp: boolean;
+      isDoubleDown: boolean;
+      passedA: boolean;
+      antiTribute: boolean;
+      bombsPlayed: number;
+      levelGain: number;
+      pointsDelta: number;
+    }> = [];
+
     for (const s of room.seats) {
-      if (s.mode !== 'human') continue;
       const myTeam = teamOf(s.seat);
       const won = summary.winningTeam === myTeam;
       const placeIdx = summary.finishOrder.indexOf(s.seat);
       const place = (placeIdx >= 0 ? placeIdx + 1 : 4) as 1 | 2 | 3 | 4;
-      this.statsStore.recordRound({
+      const input = {
         playerName: s.name,
         mode: room.matchMode,
         difficulty: room.aiDifficulty,
-        source: 'lan',
+        source: 'lan' as const,
         won,
         place,
         isDoubleUp: won && summary.isDoubleDown,
@@ -848,7 +957,53 @@ export class RoomManager {
         antiTribute: room.roundAntiTribute[s.seat],
         bombsPlayed: room.roundBombs[s.seat],
         levelGain: won ? summary.levelGain : 0,
+      };
+      const pts = computePointsDelta(input);
+      participants.push({
+        clientId: s.clientId,
+        name: s.name,
+        isAi: s.mode !== 'human',
+        won,
+        place,
+        pointsDelta: pts,
       });
+
+      if (s.mode !== 'human') continue;
+      this.statsStore?.recordRound(input);
+      this.observer?.recordLeaderboardRound(input);
+      const cid = s.clientId ?? `lan-${s.playerId ?? s.name}`;
+      perPlayer.push({
+        clientId: cid,
+        playerName: s.name,
+        won,
+        place,
+        isDoubleUp: input.isDoubleUp,
+        isDoubleDown: input.isDoubleDown,
+        passedA: input.passedA,
+        antiTribute: input.antiTribute,
+        bombsPlayed: input.bombsPlayed,
+        levelGain: input.levelGain,
+        pointsDelta: pts,
+      });
+    }
+
+    if (this.observer && perPlayer.length > 0) {
+      this.observer.recordLanRound(
+        {
+          id: `lan-${room.id}-${room.dealSeq}-${room.round}-${now}`,
+          timestamp: now,
+          mode: 'lan',
+          matchMode: room.matchMode,
+          difficulty: room.aiDifficulty,
+          roomCode: room.code,
+          winningTeam: summary.winningTeam,
+          levelGain: summary.levelGain,
+          isDoubleDown: summary.isDoubleDown,
+          passedA: summary.passedA,
+          participants,
+        },
+        perPlayer,
+      );
     }
   }
 
@@ -878,7 +1033,8 @@ export class RoomManager {
       room.aiTimer = setTimeout(() => {
         room.aiTimer = null;
         if (room.game === null || room.phase !== 'playing') return;
-        const act = aiAction(room.game, actor, room.aiDifficulty);
+        const aiOverride = this.observer?.getAiParamsSnapshot().params[room.aiDifficulty];
+        const act = aiAction(room.game, actor, room.aiDifficulty, aiOverride);
         this.applyAction(room, act);
       }, delay);
       return;
@@ -893,7 +1049,8 @@ export class RoomManager {
       if (seatInfo.consecutiveTimeouts >= CONSECUTIVE_TIMEOUT_LIMIT) {
         seatInfo.trustee = true;
       }
-      const act = aiAction(room.game, actor, room.aiDifficulty);
+      const aiOverride = this.observer?.getAiParamsSnapshot().params[room.aiDifficulty];
+      const act = aiAction(room.game, actor, room.aiDifficulty, aiOverride);
       this.applyAction(room, act);
     }, this.humanTimeoutMs);
   }

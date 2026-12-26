@@ -56,7 +56,24 @@ export interface RoomSnapshot {
   turnDeadline: number | null;
 }
 
+export interface IdentifyDevicePayload {
+  clientId: string;
+  deviceTag?: string;
+  playerName: string;
+  os?: string;
+  deviceModel?: string;
+  webglRenderer?: string;
+  browser?: string;
+  screen?: string;
+  viewport?: string;
+  touchPoints?: number;
+  language?: string;
+  timezone?: string;
+  userAgent?: string;
+}
+
 export type ClientMsg =
+  | { type: 'IDENTIFY'; device: IdentifyDevicePayload }
   | { type: 'LIST_ROOMS' }
   | {
       type: 'CREATE_ROOM';

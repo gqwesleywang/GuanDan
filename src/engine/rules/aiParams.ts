@@ -90,7 +90,73 @@ export const DEFAULT_AI_PARAMS: Readonly<Record<AiDifficulty, AiStrategyParams>>
   },
 };
 
-const LS_AI_PARAMS_KEY = 'happy-guandan:ai-params:v3';
+const AI_DIFF_LIST: readonly AiDifficulty[] = ['easy', 'normal', 'hard', 'master'];
+
+const NUM_PARAM_BOUNDS: Readonly<Record<string, readonly [number, number]>> = {
+  partnerRespectSingle: [10, 16],
+  partnerProtectRem: [1, 8],
+  oppDangerRem: [2, 7],
+  passThreshold: [20, 150],
+  bombFinishTurns: [1, 7],
+  bossRetentionWeight: [0, 40],
+  bossSprintBonus: [0, 60],
+  followSearchWidth: [1, 12],
+};
+
+const BOOL_PARAM_KEYS = [
+  'useWildForBombs',
+  'useWildForSF',
+  'useWildForFill',
+  'useCardCounting',
+] as const;
+
+export function sanitizeAiParamsPatch(raw: unknown): Partial<AiStrategyParams> | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null;
+  const src = raw as Record<string, unknown>;
+  const out: Partial<AiStrategyParams> = {};
+
+  for (const key of BOOL_PARAM_KEYS) {
+    if (typeof src[key] === 'boolean') {
+      out[key] = src[key];
+    }
+  }
+
+  for (const [key, bounds] of Object.entries(NUM_PARAM_BOUNDS)) {
+    const v = src[key];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      const clamped = Math.round(Math.min(bounds[1], Math.max(bounds[0], v)));
+      (out as Record<string, number>)[key] = clamped;
+    }
+  }
+
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+export function sanitizeAiParamsMap(raw: unknown): Record<AiDifficulty, AiStrategyParams> {
+  const result: Record<AiDifficulty, AiStrategyParams> = {
+    easy: { ...DEFAULT_AI_PARAMS.easy },
+    normal: { ...DEFAULT_AI_PARAMS.normal },
+    hard: { ...DEFAULT_AI_PARAMS.hard },
+    master: { ...DEFAULT_AI_PARAMS.master },
+  };
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return result;
+  const obj = raw as Record<string, unknown>;
+  for (const diff of AI_DIFF_LIST) {
+    const patch = sanitizeAiParamsPatch(obj[diff]);
+    if (patch) result[diff] = { ...result[diff], ...patch };
+  }
+  return result;
+}
+
+export function isDiffParamsModified(diff: AiDifficulty, params: AiStrategyParams): boolean {
+  const def = DEFAULT_AI_PARAMS[diff];
+  for (const k of Object.keys(def) as (keyof AiStrategyParams)[]) {
+    if (params[k] !== def[k]) return true;
+  }
+  return false;
+}
+
+export const LS_AI_PARAMS_KEY = 'happy-guandan:ai-params:v3';
 
 const activeParams: Record<AiDifficulty, AiStrategyParams> = {
   easy: { ...DEFAULT_AI_PARAMS.easy },
@@ -99,23 +165,22 @@ const activeParams: Record<AiDifficulty, AiStrategyParams> = {
   master: { ...DEFAULT_AI_PARAMS.master },
 };
 
-function hydrateFromStorage(): void {
+export function hydrateAiParamsFromStorage(): Record<AiDifficulty, AiStrategyParams> {
   try {
-    if (typeof localStorage === 'undefined') return;
+    if (typeof localStorage === 'undefined') return getAllAiParams();
     const raw = localStorage.getItem(LS_AI_PARAMS_KEY);
-    if (!raw) return;
-    const parsed = JSON.parse(raw) as Partial<Record<AiDifficulty, Partial<AiStrategyParams>>>;
-    for (const diff of ['easy', 'normal', 'hard', 'master'] as const) {
-      if (parsed[diff]) {
-        activeParams[diff] = { ...DEFAULT_AI_PARAMS[diff], ...parsed[diff] };
-      }
+    if (!raw) return getAllAiParams();
+    const sanitized = sanitizeAiParamsMap(JSON.parse(raw));
+    for (const diff of AI_DIFF_LIST) {
+      activeParams[diff] = sanitized[diff];
     }
   } catch {
     /* ignore */
   }
+  return getAllAiParams();
 }
 
-hydrateFromStorage();
+hydrateAiParamsFromStorage();
 
 function persistToStorage(): void {
   try {
@@ -141,9 +206,24 @@ export function getAllAiParams(): Record<AiDifficulty, AiStrategyParams> {
 }
 
 export function setAiParams(diff: AiDifficulty, patch: Partial<AiStrategyParams>): AiStrategyParams {
-  activeParams[diff] = { ...activeParams[diff], ...patch };
-  persistToStorage();
+  const clean = sanitizeAiParamsPatch(patch);
+  if (clean) {
+    activeParams[diff] = { ...activeParams[diff], ...clean };
+    persistToStorage();
+  }
   return { ...activeParams[diff] };
+}
+
+export function setAllAiParams(
+  next: Partial<Record<AiDifficulty, Partial<AiStrategyParams>>>,
+  persist = true,
+): Record<AiDifficulty, AiStrategyParams> {
+  const merged = sanitizeAiParamsMap(next);
+  for (const diff of AI_DIFF_LIST) {
+    activeParams[diff] = merged[diff];
+  }
+  if (persist) persistToStorage();
+  return getAllAiParams();
 }
 
 export function resetAiParams(diff?: AiDifficulty): Record<AiDifficulty, AiStrategyParams> {

@@ -9,6 +9,12 @@ import os from 'node:os';
 import type { Plugin, PreviewServer, ViteDevServer } from 'vite';
 import type { ClientMsg, ServerMsg } from '../shared/lanProtocol.ts';
 import type { RoundRecordInput } from '../shared/leaderboard.ts';
+import {
+  ObserverStore,
+  constantTimeEqual,
+  sanitizeTelemetryEvent,
+} from '../shared/observer.ts';
+import type { IssueStatus } from '../shared/observer.ts';
 import { RoomManager } from './roomManager.ts';
 import type { ClientConnection } from './roomManager.ts';
 import { StatsStore } from './statsStore.ts';
@@ -50,12 +56,15 @@ export function attachLanToHttpServer(
   httpServer: MinimalHttpServer,
   rooms?: RoomManager,
   statsStore: StatsStore = new StatsStore(),
+  observer: ObserverStore = new ObserverStore(null),
 ): {
   rooms: RoomManager;
   statsStore: StatsStore;
+  observer: ObserverStore;
   handleHttpApi: (req: IncomingMessage, res: ServerResponse) => boolean;
 } {
-  const roomMgr = rooms ?? new RoomManager({ statsStore });
+  const activeObserver = rooms?.observer ?? observer;
+  const roomMgr = rooms ?? new RoomManager({ statsStore, observer: activeObserver });
   const attachedKey = Symbol.for('happy-guandan.lan-ws-attached');
   const tagged = httpServer as unknown as Record<symbol, boolean>;
 
@@ -108,7 +117,14 @@ export function attachLanToHttpServer(
         roomMgr.unregisterClient(conn);
       };
 
-      roomMgr.registerClient(conn);
+      const remoteIp = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+      roomMgr.registerClient(conn, {
+        ip: remoteIp,
+        country: '',
+        region: '',
+        city: remoteIp === '127.0.0.1' || remoteIp === '::1' ? '本机局域网' : '局域网',
+        isp: 'LAN',
+      });
 
       const processBuffer = (): void => {
         try {
@@ -180,8 +196,155 @@ export function attachLanToHttpServer(
     httpServer.on('close', () => roomMgr.dispose());
   }
 
+  const checkLocalAdminAuth = (req: IncomingMessage, res: ServerResponse): boolean => {
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    const expected = process.env.OBSERVER_KEY?.trim() ?? '';
+    if (!expected) {
+      res.statusCode = 503;
+      res.end(
+        JSON.stringify({
+          ok: false,
+          code: 'OBSERVER_KEY_NOT_CONFIGURED',
+          message: '本地服务尚未配置 OBSERVER_KEY 环境变量，暂禁止访问私有后台。',
+        }),
+      );
+      return false;
+    }
+    const provided = (
+      (typeof req.headers['x-observer-key'] === 'string' ? req.headers['x-observer-key'] : '') ||
+      (typeof req.headers.authorization === 'string'
+        ? req.headers.authorization.replace(/^Bearer\s+/i, '')
+        : '')
+    ).trim();
+    if (!provided || !constantTimeEqual(provided, expected)) {
+      res.statusCode = 401;
+      res.end(JSON.stringify({ ok: false, code: 'UNAUTHORIZED', message: '后台口令无效或缺失' }));
+      return false;
+    }
+    return true;
+  };
+
+  const readJsonBody = (
+    req: IncomingMessage,
+    maxBytes: number,
+    onDone: (err: { status: number; message: string } | null, parsed?: unknown) => void,
+  ): void => {
+    const chunks: Buffer[] = [];
+    let totalBytes = 0;
+    req.on('data', (chunk: Buffer) => {
+      totalBytes += chunk.length;
+      if (totalBytes <= maxBytes) chunks.push(chunk);
+    });
+    req.on('end', () => {
+      if (totalBytes > maxBytes) {
+        onDone({ status: 413, message: 'PAYLOAD_TOO_LARGE' });
+        return;
+      }
+      try {
+        const text = Buffer.concat(chunks).toString('utf8');
+        onDone(null, text.trim() ? JSON.parse(text) : {});
+      } catch {
+        onDone({ status: 400, message: 'BAD_JSON' });
+      }
+    });
+  };
+
   const handleHttpApi = (req: IncomingMessage, res: ServerResponse): boolean => {
     const pathname = (req.url ?? '').split('?')[0];
+    if (pathname === '/api/telemetry' && req.method === 'POST') {
+      readJsonBody(req, 16_384, (err, parsed) => {
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        if (err) {
+          res.statusCode = err.status;
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+          return;
+        }
+        const evt = sanitizeTelemetryEvent(parsed);
+        if (!evt) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: 'INVALID_TELEMETRY' }));
+          return;
+        }
+        const remoteIp = (req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+        activeObserver.ingestClientEvent(evt, {
+          ip: remoteIp,
+          country: '',
+          region: '',
+          city: remoteIp === '127.0.0.1' || remoteIp === '::1' ? '本机局域网' : '局域网',
+          isp: 'LAN',
+        });
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true }));
+      });
+      return true;
+    }
+    if (pathname === '/api/ai-params' && req.method === 'GET') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.end(JSON.stringify(activeObserver.getAiParamsSnapshot()));
+      return true;
+    }
+    if (pathname === '/api/observer' && req.method === 'GET') {
+      if (!checkLocalAdminAuth(req, res)) return true;
+      const data = activeObserver.buildDashboard({
+        activeRooms: roomMgr.listSummaries(),
+        liveRoomDetails: roomMgr.listLiveRoomDetails(),
+      });
+      res.statusCode = 200;
+      res.end(JSON.stringify(data));
+      return true;
+    }
+    if (pathname === '/api/admin/ai-params' && req.method === 'PUT') {
+      if (!checkLocalAdminAuth(req, res)) return true;
+      readJsonBody(req, 16_384, (err, parsed) => {
+        if (err) {
+          res.statusCode = err.status;
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+          return;
+        }
+        const snap = activeObserver.saveAiParams((parsed as { params?: unknown })?.params ?? parsed);
+        res.statusCode = 200;
+        res.end(JSON.stringify({ ok: true, ...snap }));
+      });
+      return true;
+    }
+    if (pathname === '/api/admin/ai-params' && req.method === 'DELETE') {
+      if (!checkLocalAdminAuth(req, res)) return true;
+      const snap = activeObserver.resetAiParams();
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, ...snap }));
+      return true;
+    }
+    if (pathname === '/api/admin/issues' && req.method === 'PATCH') {
+      if (!checkLocalAdminAuth(req, res)) return true;
+      readJsonBody(req, 8192, (err, parsed) => {
+        if (err) {
+          res.statusCode = err.status;
+          res.end(JSON.stringify({ ok: false, error: err.message }));
+          return;
+        }
+        const body = parsed as { id?: string; status?: IssueStatus };
+        if (typeof body?.id !== 'string' || (body.status !== 'open' && body.status !== 'resolved')) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: 'INVALID_PARAMS' }));
+          return;
+        }
+        const updated = activeObserver.updateIssueStatus(body.id, body.status);
+        res.statusCode = updated ? 200 : 404;
+        res.end(JSON.stringify({ ok: updated }));
+      });
+      return true;
+    }
+    if (pathname === '/api/admin/issues' && req.method === 'DELETE') {
+      if (!checkLocalAdminAuth(req, res)) return true;
+      const removed = activeObserver.clearResolvedIssues();
+      res.statusCode = 200;
+      res.end(JSON.stringify({ ok: true, removed }));
+      return true;
+    }
     if (pathname === '/api/rooms') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -294,7 +457,7 @@ export function attachLanToHttpServer(
     return false;
   };
 
-  return { rooms: roomMgr, statsStore, handleHttpApi };
+  return { rooms: roomMgr, statsStore, observer: activeObserver, handleHttpApi };
 }
 
 function mountConnect(

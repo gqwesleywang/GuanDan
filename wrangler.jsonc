@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "guandan-maxedout",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2025-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "LOBBY_HUB",
+        "class_name": "LobbyHub",
+        "script_name": "guandan-maxedout-hub"
+      }
+    ]
+  }
+}

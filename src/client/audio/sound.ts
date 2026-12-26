@@ -9,6 +9,7 @@
 import { cardRank } from '../../engine/cards.ts';
 import { RANK_VOICE } from '../../engine/config.ts';
 import type { Combo, GameEvent, Rank } from '../../engine/types.ts';
+import { reportClientIssue } from '../net/telemetry.ts';
 
 export type SoundName =
   | 'select'
@@ -628,7 +629,15 @@ function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
     fetch('./voices/guandan.m4a').then((r) => (r.ok ? r.arrayBuffer() : null)),
   ])
     .then(async ([meta, buf]) => {
-      if (!meta?.clips || !buf) return null;
+      if (!meta?.clips || !buf) {
+        reportClientIssue({
+          kind: 'media_error',
+          severity: 'warn',
+          message: '中文报牌语音包资源缺失或返回异常',
+          fingerprint: 'media_error:voice-sprite-missing',
+        });
+        return null;
+      }
       const decoded = await c.decodeAudioData(buf);
       spriteData = {
         buffer: decoded,
@@ -637,7 +646,15 @@ function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
       };
       return spriteData;
     })
-    .catch(() => null)
+    .catch((err) => {
+      reportClientIssue({
+        kind: 'media_error',
+        severity: 'warn',
+        message: `中文报牌语音包加载或解码失败：${err instanceof Error ? err.message : 'unknown'}`,
+        fingerprint: 'media_error:voice-sprite-decode',
+      });
+      return null;
+    })
     .finally(() => {
       spritePending = null;
     });
