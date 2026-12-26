@@ -1,0 +1,30 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["react", "typescript", "oxc"],
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/only-export-components": ["warn", { "allowConstantExport": true }]
+  },
+  "overrides": [
+    {
+      "files": ["src/engine/**"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["react", "react-dom", "react-dom/*", "react/jsx-runtime"],
+                "message": "engine 是纯逻辑层，禁止 import React/DOM"
+              },
+              {
+                "group": ["../client/**", "../server/**"],
+                "message": "engine 不得反向依赖 client 或 server"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

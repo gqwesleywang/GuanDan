@@ -1,0 +1,16 @@
+{
+  "name": "满级掼蛋",
+  "short_name": "满级掼蛋",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#071a14",
+  "theme_color": "#071a14",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
