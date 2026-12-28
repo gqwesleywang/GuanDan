@@ -13,6 +13,7 @@ interface ActionBarProps {
   phase: Phase;
   isMyTurn: boolean;
   canPass: boolean;
+  mustPass: boolean;
   selectedCount: number;
   legalCombos: readonly Combo[];
   chosenComboIdx: number;
@@ -35,6 +36,7 @@ export const ActionBar = memo(function ActionBar({
   phase,
   isMyTurn,
   canPass,
+  mustPass,
   selectedCount,
   legalCombos,
   chosenComboIdx,
@@ -56,30 +58,12 @@ export const ActionBar = memo(function ActionBar({
 
   return (
     <div className="action-dock" data-testid="action-bar">
-      {/* 百搭多解切换胶囊（仅当选中的逢人配存在 2 种以上合法牌型时浮现） */}
-      {phase === 'playing' && isMyTurn && legalCombos.length > 1 ? (
-        <div className="combo-disambig" role="radiogroup" aria-label="牌型切换">
-          {legalCombos.slice(0, 3).map((c, idx) => (
-            <button
-              key={`${c.type}-${c.mainPower}`}
-              type="button"
-              role="radio"
-              aria-checked={idx === chosenComboIdx}
-              className={`combo-chip${idx === chosenComboIdx ? ' is-active' : ''}`}
-              onClick={() => onSelectComboIdx(idx)}
-            >
-              {formatComboBadge(c)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
       <div className="action-row">
-        {/* 左侧快捷理牌工具（随时可用） */}
+        {/* 左侧快捷理牌工具（手机端将低频「横排/理牌」移入顶部折叠菜单，专注高频炸弹/同花顺/重选） */}
         <div className="hand-tools">
           <button
             type="button"
-            className="tool-pill"
+            className="tool-pill is-layout-toggle"
             data-testid="toggle-layout"
             onClick={onToggleLayout}
           >
@@ -117,8 +101,29 @@ export const ActionBar = memo(function ActionBar({
           ) : null}
         </div>
 
-        {/* 右侧主操作按钮 */}
+        {/* 右侧主操作按钮（固定宽防跳动 + 牌型胶囊浮于按钮正上方 + 不出安全间距 + 要不起高亮） */}
         <div className="action-primary-group">
+          {phase === 'playing' && isMyTurn && legalCombos.length > 1 ? (
+            <div className="combo-disambig is-floating" role="radiogroup" aria-label="牌型切换">
+              {legalCombos.slice(0, 3).map((c, idx) => (
+                <button
+                  key={`${c.type}-${c.mainPower}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={idx === chosenComboIdx}
+                  className={`combo-chip${idx === chosenComboIdx ? ' is-active' : ''}`}
+                  onClick={() => onSelectComboIdx(idx)}
+                >
+                  {formatComboBadge(c)}
+                </button>
+              ))}
+            </div>
+          ) : phase === 'playing' && isMyTurn && activeCombo !== null ? (
+            <div className="combo-preview-pill" aria-live="polite">
+              {formatComboBadge(activeCombo)}
+            </div>
+          ) : null}
+
           {phase === 'tribute' && isMyTurn ? (
             <button
               type="button"
@@ -148,17 +153,18 @@ export const ActionBar = memo(function ActionBar({
               {canPass ? (
                 <button
                   type="button"
-                  className="gd-btn is-pass"
+                  className={`gd-btn is-pass${mustPass ? ' is-must-pass' : ''}`}
                   data-testid="btn-pass"
                   onClick={onPass}
                 >
-                  不出
+                  {mustPass ? '要不起' : '不出'}
                 </button>
               ) : null}
               <button
                 type="button"
                 className="gd-btn is-hint"
                 data-testid="btn-hint"
+                disabled={mustPass}
                 onClick={onHint}
               >
                 提示
@@ -170,10 +176,7 @@ export const ActionBar = memo(function ActionBar({
                 disabled={activeCombo === null}
                 onClick={onPlay}
               >
-                <span>出牌</span>
-                {activeCombo !== null ? (
-                  <span className="btn-combo-tag">{formatComboBadge(activeCombo)}</span>
-                ) : null}
+                出牌
               </button>
             </>
           ) : null}

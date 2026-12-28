@@ -270,10 +270,16 @@ export const HandArea = memo(function HandArea({
         {columns.map((col, colIdx) => {
           const allSelected = col.cards.every((id) => selectedIds.has(id));
           const colBase = colOffsets[colIdx] ?? 0;
+          const tallCls =
+            col.cards.length >= 7
+              ? ' is-ultra-tall-col'
+              : col.cards.length >= 5
+                ? ' is-tall-col'
+                : '';
           return (
             <div
               key={col.key}
-              className={`hand-col${col.isBomb ? ' is-bomb-col' : ''}${allSelected ? ' is-col-selected' : ''}`}
+              className={`hand-col${col.isBomb ? ' is-bomb-col' : ''}${tallCls}${allSelected ? ' is-col-selected' : ''}`}
             >
               <div className="hand-col-stack">
                 {col.cards.map((id, idx) => {

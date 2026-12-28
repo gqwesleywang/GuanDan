@@ -1,7 +1,7 @@
 {
   "name": "manji-guandan",
   "private": true,
-  "version": "0.5.1",
+  "version": "0.5.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -10,6 +10,7 @@
     "lint": "oxlint",
     "test": "vitest run",
     "demo": "tsx scripts/demo.ts",
+    "bake:assets": "tsx --tsconfig tsconfig.app.json scripts/bake-assets.ts",
     "preview": "vite preview"
   },
   "dependencies": {

@@ -24,6 +24,8 @@ import {
   unlockAudio,
 } from './audio/sound.ts';
 import { ActionBar } from './components/ActionBar.tsx';
+import { BAKED_FELT_URL } from './assets/bakedAssets.ts';
+import { isVectorArtMode } from './components/cardArtAtlas.ts';
 import { DealCeremony } from './components/DealCeremony.tsx';
 import { HandArea } from './components/HandArea.tsx';
 import { Hud } from './components/Hud.tsx';
@@ -237,6 +239,7 @@ function GameApp() {
   const autoQuality = useMemo(() => detectAutoGraphicsQuality(), []);
   const quality = resolveGraphicsQuality(cs.settings.graphicsQuality, autoQuality);
   const profile = GRAPHICS_PROFILES[quality];
+  const vectorMode = useMemo(() => isVectorArtMode(), []);
 
   /* ---------------- 联机连接、远程 AI 参数同步与全站遥测初始化 ---------------- */
   useEffect(() => {
@@ -702,6 +705,10 @@ function GameApp() {
     () => (isLobbyVisible ? [] : findAllBombs(myHand, g.levelRank)),
     [isLobbyVisible, myHand, g.levelRank],
   );
+  const mustPass = useMemo(() => {
+    if (isLobbyVisible || g.phase !== 'playing' || !isMyTurn || targetCombo === null) return false;
+    return findBeatingCombos(myHand, targetCombo, g.levelRank).length === 0;
+  }, [isLobbyVisible, g.phase, isMyTurn, targetCombo, myHand, g.levelRank]);
 
   const sendAction = useCallback(
     (action: Action): void => {
@@ -955,19 +962,33 @@ function GameApp() {
         <div className="felt-ambient-room" />
         <div className="felt-table-3d">
           <div className="felt-rail-outer" />
-          <div className="felt-well">
-            <div className="felt-brocade" />
-            <div className="felt-frame">
-              <TableCornerHaitang difficulty={activeDifficulty} corner="tl" />
-              <TableCornerHaitang difficulty={activeDifficulty} corner="tr" />
-              <TableCornerHaitang difficulty={activeDifficulty} corner="bl" />
-              <TableCornerHaitang difficulty={activeDifficulty} corner="br" />
+          {vectorMode ? (
+            <div className="felt-well">
+              <div className="felt-brocade" />
+              <div className="felt-frame">
+                <TableCornerHaitang difficulty={activeDifficulty} corner="tl" />
+                <TableCornerHaitang difficulty={activeDifficulty} corner="tr" />
+                <TableCornerHaitang difficulty={activeDifficulty} corner="bl" />
+                <TableCornerHaitang difficulty={activeDifficulty} corner="br" />
+              </div>
+              <div className="felt-watermark">
+                <TableCenterMotif difficulty={activeDifficulty} />
+              </div>
+              <div className="felt-well-shadow" />
             </div>
-            <div className="felt-watermark">
-              <TableCenterMotif difficulty={activeDifficulty} />
+          ) : (
+            <div className="felt-well is-baked">
+              <img
+                className="felt-well-img"
+                src={BAKED_FELT_URL[activeDifficulty]}
+                alt=""
+                width={1600}
+                height={1040}
+                decoding="async"
+                draggable={false}
+              />
             </div>
-            <div className="felt-well-shadow" />
-          </div>
+          )}
           <div className="felt-rail-lip" />
         </div>
         <div className="felt-overhead-glow" />
@@ -1029,9 +1050,11 @@ function GameApp() {
             countdownSec={countdownSec}
             muted={cs.muted}
             fullscreen={fullscreen}
+            layoutMode={cs.settings.handLayout}
             roomCode={isLanMatch ? snap.code : null}
             onToggleMute={handleToggleMute}
             onToggleFullscreen={handleToggleFullscreen}
+            onToggleLayout={handleToggleLayout}
             onOpenLeaderboard={handleOpenLeaderboard}
             onOpenRules={handleOpenRules}
             onOpenSettings={handleOpenSettings}
@@ -1069,6 +1092,7 @@ function GameApp() {
                 phase={g.phase}
                 isMyTurn={isMyTurn}
                 canPass={g.lastPlay !== null}
+                mustPass={mustPass}
                 selectedCount={effectiveSelectedIds.size}
                 legalCombos={legalCombos}
                 chosenComboIdx={safeComboIdx}

@@ -1,5 +1,7 @@
 import { memo } from 'react';
+import { BAKED_BRAND_LOGO_URL, BAKED_LOBBY_CREST_URL } from '../assets/bakedAssets.ts';
 import craneEmblemUrl from '../assets/crane-emblem.webp';
+import { isVectorArtMode } from './cardArtAtlas.ts';
 import { BRAND_GLYPHS } from './logoGlyphs.ts';
 import type { BrandChar } from './logoGlyphs.ts';
 
@@ -41,12 +43,25 @@ function Glyph({
   );
 }
 
-/** 大厅主卡片 3× 圆形双鹤海浪主徽章 */
+/** 大厅主卡片 3× 圆形双鹤海浪主徽章（默认使用 24K 錾金浮雕烘焙版，?vector=1 可切回矢量母版） */
 export const LobbyCrestLogo = memo(function LobbyCrestLogo({
   className = 'lobby-crest-svg',
 }: {
   className?: string;
 }) {
+  if (!isVectorArtMode()) {
+    return (
+      <img
+        className={`${className} is-baked`}
+        src={BAKED_LOBBY_CREST_URL}
+        alt="满级掼蛋"
+        width={640}
+        height={640}
+        decoding="async"
+        draggable={false}
+      />
+    );
+  }
   return (
     <svg className={className} viewBox="0 0 480 480" fill="none" role="img" aria-label="满级掼蛋">
       <title>满级掼蛋</title>
@@ -119,12 +134,25 @@ const BAR_GLYPHS: readonly { ch: BrandChar; x: number; y: number; s: number; r: 
   { ch: '蛋', x: 90, y: 15.8, s: 0.0255, r: 1.5 },
 ];
 
-/** 牌桌左上角纯字形横标（紧凑字距 + 流云金线干净置于字底下方零重叠） */
+/** 牌桌左上角纯字形横标（默认使用 4× 超采样 24K 錾金烘焙版，?vector=1 可切回矢量母版） */
 export const BrandLogo = memo(function BrandLogo({
   className = 'brand-logo-svg',
 }: {
   className?: string;
 }) {
+  if (!isVectorArtMode()) {
+    return (
+      <img
+        className={`${className} is-baked`}
+        src={BAKED_BRAND_LOGO_URL}
+        alt="满级掼蛋"
+        width={432}
+        height={160}
+        decoding="async"
+        draggable={false}
+      />
+    );
+  }
   return (
     <svg className={className} viewBox="0 0 108 40" fill="none" role="img" aria-label="满级掼蛋">
       <title>满级掼蛋</title>

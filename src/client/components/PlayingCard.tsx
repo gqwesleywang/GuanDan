@@ -10,6 +10,7 @@ import { memo } from 'react';
 import { cardRank, cardSuit, isJoker, isRedSuit, isWildcard } from '../../engine/cards.ts';
 import { RANK_LABEL } from '../../engine/config.ts';
 import type { CardId, LevelRank, Rank, Suit, WildBinding } from '../../engine/types.ts';
+import { compactSuitArtCell, fullCardArtCell, isVectorArtMode } from './cardArtAtlas.ts';
 import { squircleRectPath } from './squirclePath.ts';
 
 interface PlayingCardProps {
@@ -28,7 +29,7 @@ interface PlayingCardProps {
 }
 
 /** 经典扑克四花色矢量路径（中心在 0,0，大致范围 -10..10） */
-function SuitGlyph({
+export function SuitGlyph({
   suit,
   x,
   y,
@@ -697,7 +698,7 @@ function AceOfSpadesArt({ color }: { color: string }) {
   );
 }
 
-function CardArtwork({
+export function CardArtwork({
   cardId,
   rank,
   suit,
@@ -829,7 +830,7 @@ export const PlayingCard = memo(function PlayingCard({
 
       {wild ? <span className="pcard-wild-seal">配</span> : isLevel ? <span className="pcard-level-dot" /> : null}
 
-      {/* 中央真实扑克图案 */}
+      {/* 中央真实扑克图案（默认走 60 格静态拼版合图零矢量开销，?vector=1 可切回实时 SVG 母版） */}
       {size === 'xs' ? (
         <div className="pcard-center" aria-hidden="true">
           <span className="pcard-big-suit">
@@ -848,10 +849,40 @@ export const PlayingCard = memo(function PlayingCard({
             )}
           </span>
         </div>
-      ) : (
+      ) : isVectorArtMode() ? (
         <svg className="pcard-art" viewBox="0 0 100 140" aria-hidden="true">
           <CardArtwork cardId={cardId} rank={rank} suit={suit} color={color} />
         </svg>
+      ) : rank >= 2 && rank <= 10 ? (
+        (() => {
+          const fullCell = fullCardArtCell(rank, suit);
+          const compactCell = compactSuitArtCell(suit);
+          return (
+            <>
+              <span
+                className="pcard-art pcard-art-sprite pcard-pips-full"
+                style={{ '--art-col': fullCell.col, '--art-row': fullCell.row } as React.CSSProperties}
+                aria-hidden="true"
+              />
+              <span
+                className="pcard-art pcard-art-sprite pcard-pips-compact"
+                style={{ '--art-col': compactCell.col, '--art-row': compactCell.row } as React.CSSProperties}
+                aria-hidden="true"
+              />
+            </>
+          );
+        })()
+      ) : (
+        (() => {
+          const fullCell = fullCardArtCell(rank, suit);
+          return (
+            <span
+              className="pcard-art pcard-art-sprite"
+              style={{ '--art-col': fullCell.col, '--art-row': fullCell.row } as React.CSSProperties}
+              aria-hidden="true"
+            />
+          );
+        })()
       )}
 
       {wildAs ? (

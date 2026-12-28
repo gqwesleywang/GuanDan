@@ -8,6 +8,7 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { ALL_SEATS, teamOf } from '../../engine/cards.ts';
 import { PLACE_LABEL, RANK_LABEL, formatComboBadge } from '../../engine/config.ts';
 import type { Combo, GameState, Seat, WildBinding } from '../../engine/types.ts';
+import type { HandLayoutMode } from '../store.ts';
 import { BrandLogo } from './BrandLogo.tsx';
 import { CardBack, PlayingCard, SuitIcon } from './PlayingCard.tsx';
 
@@ -205,9 +206,11 @@ interface HudProps {
   countdownSec: number | null;
   muted: boolean;
   fullscreen: boolean;
+  layoutMode: HandLayoutMode;
   roomCode?: string | null;
   onToggleMute: () => void;
   onToggleFullscreen: () => void;
+  onToggleLayout: () => void;
   onOpenLeaderboard: () => void;
   onOpenRules: () => void;
   onOpenSettings: () => void;
@@ -223,9 +226,11 @@ export const Hud = memo(function Hud({
   countdownSec,
   muted,
   fullscreen,
+  layoutMode,
   roomCode,
   onToggleMute,
   onToggleFullscreen,
+  onToggleLayout,
   onOpenLeaderboard,
   onOpenRules,
   onOpenSettings,
@@ -516,6 +521,19 @@ export const Hud = memo(function Hud({
                   <HudIcon name={fullscreen ? 'fsExit' : 'fsEnter'} />
                 </span>
                 <span>{fullscreen ? '退出全屏' : '全屏'}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="top-menu-item"
+                data-testid="menu-toggle-layout"
+                onClick={() => {
+                  onToggleLayout();
+                  setMenuOpen(false);
+                }}
+              >
+                <span className="top-menu-ico">⊞</span>
+                <span>{layoutMode === 'columns' ? '切为横排' : '切为竖叠理牌'}</span>
               </button>
               <button
                 type="button"

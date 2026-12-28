@@ -313,8 +313,25 @@ button:disabled {
     radial-gradient(ellipse 92% 72% at 50% 46%, transparent 54%, rgba(0, 0, 0, 0.48) 100%);
 }
 
+/* 烘焙一体化织物丝绒井区：单张 100% 不透明织物图，内置提花团花/海棠/绒纹/灯光与护栏内阴影，零叠层计算 */
+.felt-well.is-baked {
+  background: #090b0f;
+  box-shadow: 0 1px 0 rgba(255, 236, 192, 0.12);
+  transition: none;
+}
+.felt-well-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
 .stage.is-low-perf .felt-table-3d {
-  transform: rotateX(16deg);
+  transform: translate(-50%, -50%) rotateX(16deg) translateZ(0);
 }
 .stage.is-low-perf .felt-rail-outer {
   box-shadow: 0 12px 24px rgba(0, 0, 0, 0.65);
@@ -1514,6 +1531,13 @@ button:disabled {
   z-index: 1;
 }
 
+.pcard-art-sprite {
+  background-image: url('./assets/baked/cards-art-atlas.webp');
+  background-repeat: no-repeat;
+  background-size: 1000% 600%;
+  background-position: calc(var(--art-col, 0) * 100% / 9) calc(var(--art-row, 0) * 100% / 5);
+}
+
 /* 桌面端默认完整点位，中/小牌及中小屏切为单花紧凑牌面 */
 .pcard-pips-compact {
   display: none;
@@ -1611,13 +1635,10 @@ button:disabled {
   height: 100%;
   border-radius: calc(2px * var(--sq));
   background-color: #111011;
-  border: 1px solid #d9ab52;
-  background-position: center, 0 0;
-  background-repeat: no-repeat, repeat;
-  background-size: 70%, 8px 8px;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpath d='M14 2.5 C17.5 2.5 20 4.8 20.6 7.6 C23.4 8.2 25.5 10.6 25.5 14 C25.5 17.4 23.4 19.8 20.6 20.4 C20 23.2 17.5 25.5 14 25.5 C10.5 25.5 8 23.2 7.4 20.4 C4.6 19.8 2.5 17.4 2.5 14 C2.5 10.6 4.6 8.2 7.4 7.6 C8 4.8 10.5 2.5 14 2.5 Z' fill='%230d0c0c' stroke='%23ebd07e' stroke-width='1.35'/%3E%3Cpath d='M14 6.5 L16 12 L21.5 14 L16 16 L14 21.5 L12 16 L6.5 14 L12 12 Z' fill='%23b53126' stroke='%23f2d57c' stroke-width='0.8'/%3E%3Ccircle cx='14' cy='14' r='2' fill='%232b7365' stroke='%23f2d57c' stroke-width='0.7'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'%3E%3Cpath d='M4 0 L8 4 L4 8 L0 4 Z' fill='none' stroke='%23e5b85c' stroke-width='0.55' stroke-opacity='0.38'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-image: url('./assets/baked/card-back.webp');
 }
 
 /* ---------------- 玩家底部操作与黑金按钮系统 ---------------- */
@@ -1734,10 +1755,45 @@ button:disabled {
 }
 
 .action-primary-group {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
   margin-left: auto;
+}
+.combo-disambig.is-floating {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  right: 0;
+  z-index: 26;
+  white-space: nowrap;
+}
+.combo-preview-pill {
+  position: absolute;
+  bottom: calc(100% + 7px);
+  right: 0;
+  z-index: 26;
+  padding: 3px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: var(--gold-bright);
+  background: rgba(14, 12, 10, 0.88);
+  border: 1px solid rgba(235, 192, 112, 0.36);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.52);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.action-primary-group .gd-btn.is-play {
+  min-width: 112px;
+}
+.action-primary-group .gd-btn.is-hint {
+  min-width: 82px;
+}
+.action-primary-group .gd-btn.is-pass {
+  min-width: 82px;
+  margin-right: 12px;
 }
 
 .gd-btn {
@@ -1810,12 +1866,23 @@ button:disabled {
     inset 0 1px 0 rgba(255, 252, 236, 0.68),
     inset 0 -3px 8px rgba(82, 52, 10, 0.32);
 }
-/* 不出键：哑光熏胡桃丝绒 */
+/* 不出键：哑光熏胡桃丝绒；管不上上家时自动高亮转为「要不起」醒目鎏金提示 */
 .gd-btn.is-pass {
   background:
     radial-gradient(ellipse 80% 58% at 50% -8%, rgba(242, 207, 126, 0.12) 0%, transparent 68%),
     linear-gradient(174deg, #2b2622 0%, #191614 66%, #110f0e 100%);
   color: rgba(246, 239, 224, 0.9);
+}
+.gd-btn.is-pass.is-must-pass {
+  background:
+    radial-gradient(ellipse 80% 56% at 50% -6%, rgba(255, 250, 230, 0.42) 0%, transparent 64%),
+    linear-gradient(174deg, #f0d38d 0%, #cc9c44 62%, #a27426 100%);
+  color: #181410;
+  box-shadow:
+    0 12px 26px rgba(0, 0, 0, 0.52),
+    0 0 22px rgba(235, 192, 112, 0.38),
+    inset 0 1px 0 rgba(255, 252, 236, 0.68),
+    inset 0 -3px 8px rgba(82, 52, 10, 0.32);
 }
 .gd-btn.is-wide {
   width: 100%;
@@ -2494,6 +2561,12 @@ button:disabled {
   height: clamp(148px, 22vh, 184px);
   display: block;
   filter: drop-shadow(0 12px 28px rgba(0, 0, 0, 0.72)) drop-shadow(0 0 22px rgba(235, 192, 112, 0.14));
+}
+.lobby-crest-svg.is-baked {
+  width: clamp(168px, 25vh, 208px);
+  height: clamp(168px, 25vh, 208px);
+  margin: -12px 0 -10px;
+  filter: none;
 }
 
 /* 赛制与难度分两行居中 */
@@ -3360,20 +3433,20 @@ button:disabled {
     width: 100%;
     height: 100%;
   }
-  /* 本家手牌横向间距缩小，方便点击 */
+  /* 平板与中等触控屏扩大每列横向露出宽度，提升触控选牌精度 */
   .hand-cols-track {
     gap: 0;
   }
   .hand-col {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--col-count, 10) - 1))
+      calc(var(--card-w) * 0.64),
+      calc((var(--stage-w) - var(--card-w) - 24px) / max(1, var(--col-count, 10) - 1))
     );
   }
   .hand-fan-slot {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--hand-count, 14) - 1))
+      calc(var(--card-w) * 0.58),
+      calc((var(--stage-w) - var(--card-w) - 24px) / max(1, var(--hand-count, 14) - 1))
     );
   }
   .play-slot-3 {
@@ -3384,12 +3457,12 @@ button:disabled {
   }
 }
 
-/* 手机横屏紧凑模式（高度 <= 500px，如 844x390 / 932x430） */
+/* 手机横屏大触控操作区模式（高度 <= 500px，如 844x390 / 932x430 / 667x375） */
 @media (max-height: 500px) and (orientation: landscape) {
   :root {
-    --card-w: clamp(40px, 12.6dvh, 52px);
+    --card-w: clamp(50px, 15.2dvh, 64px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: clamp(11px, 3.3dvh, 16px);
+    --stack-step: clamp(16px, 5.1dvh, 22px);
     --played-overlap: -18px;
   }
   .seat-crest {
@@ -3487,11 +3560,11 @@ button:disabled {
   }
   .seat-pos-3 {
     left: calc(8px + env(safe-area-inset-left));
-    top: 27%;
+    top: 23%;
   }
   .seat-pos-1 {
     right: calc(8px + env(safe-area-inset-right));
-    top: 27%;
+    top: 23%;
   }
   .rules-card {
     width: min(680px, 96%);
@@ -3541,72 +3614,90 @@ button:disabled {
     padding: 1px 6px;
   }
   .play-slot-2 {
-    top: calc(42px + env(safe-area-inset-top));
+    top: calc(38px + env(safe-area-inset-top));
   }
   .play-slot-3 {
-    left: calc(108px + env(safe-area-inset-left));
-    top: 28%;
+    left: calc(106px + env(safe-area-inset-left));
+    top: 23%;
   }
   .play-slot-1 {
-    right: calc(108px + env(safe-area-inset-right));
-    top: 28%;
+    right: calc(106px + env(safe-area-inset-right));
+    top: 23%;
   }
   .play-slot-0 {
-    top: 35%;
+    top: 28%;
     transform: translate(-50%, -50%);
   }
   .player-dock {
-    gap: 3px;
-    padding: 2px calc(8px + env(safe-area-inset-right)) calc(7px + env(safe-area-inset-bottom))
-      calc(8px + env(safe-area-inset-left));
+    gap: 6px;
+    padding: 2px calc(12px + env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom))
+      calc(12px + env(safe-area-inset-left));
   }
   .action-dock {
-    min-height: 28px;
+    width: min(780px, 100%);
+    min-height: 40px;
+  }
+  .tool-pill.is-layout-toggle {
+    display: none;
   }
   .hand-area {
-    padding-top: 6px;
-    min-height: calc(var(--card-h) + 12px);
+    padding-top: 10px;
+    min-height: calc(var(--card-h) + 18px);
   }
   .hand-cols-track {
     gap: 0;
   }
+  /* 充分铺展 70%~85% 手机横屏宽度，单列露出热区翻倍至 46~52px */
   .hand-col {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--col-count, 10) - 1))
+      calc(var(--card-w) * 0.84),
+      calc((var(--stage-w) - var(--card-w) - 36px) / max(1, var(--col-count, 10) - 1))
     );
+  }
+  /* 5~8 张超长炸弹列自动微收纵距与抬起高度，确保即使整列选中也不触碰上方操作栏 */
+  .hand-col.is-tall-col {
+    --stack-step: clamp(11px, 3.1dvh, 15px);
+  }
+  .hand-col.is-tall-col .pcard.is-selected {
+    transform: translateY(-9px);
+  }
+  .hand-col.is-ultra-tall-col {
+    --stack-step: clamp(9px, 2.4dvh, 12px);
+  }
+  .hand-col.is-ultra-tall-col .pcard.is-selected {
+    transform: translateY(-7px);
   }
   .hand-fan-slot {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--hand-count, 14) - 1))
+      calc(var(--card-w) * 0.72),
+      calc((var(--stage-w) - var(--card-w) - 32px) / max(1, var(--hand-count, 14) - 1))
     );
   }
   .pcard.is-lg .pcard-corner.is-br {
     display: none;
   }
   .pcard.is-lg .pcard-corner.is-tl {
-    top: 7.5px;
+    top: 7px;
     left: 5px;
   }
   .pcard.is-lg:not(.is-big-joker):not(.is-small-joker) .pcard-rank {
-    font-size: 19px;
+    font-size: 21px;
   }
   .pcard.is-lg:not(.is-big-joker):not(.is-small-joker) .pcard-rank.is-ten {
-    font-size: 17px;
+    font-size: 19px;
   }
   .pcard.is-lg.is-big-joker .pcard-corner.is-tl,
   .pcard.is-lg.is-small-joker .pcard-corner.is-tl {
-    top: 6.5px;
+    top: 6px;
     left: 4.5px;
   }
   .pcard.is-lg.is-big-joker .pcard-rank,
   .pcard.is-lg.is-small-joker .pcard-rank {
-    font-size: 7.8px;
+    font-size: 9px;
     line-height: 0.88;
   }
   .pcard.is-lg .pcard-suit {
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .pcard.is-lg .pcard-art {
     inset: 0;
@@ -3614,29 +3705,54 @@ button:disabled {
     height: 100%;
   }
   .pcard.is-selected {
-    transform: translateY(-10px);
+    transform: translateY(-13px);
   }
   .hand-col-pill {
-    margin-top: 2px;
-    font-size: calc(9.5px * var(--ui-font-fix, 1));
-    padding: 1px 5px;
-    min-height: 16px;
+    margin-top: 3px;
+    font-size: calc(10.5px * var(--ui-font-fix, 1));
+    padding: 2px 7px;
+    min-width: 30px;
+    min-height: 22px;
     line-height: 1.1;
-    max-width: 100%;
+    max-width: calc(100% - 4px);
   }
   .gd-btn {
-    height: 30px;
-    padding: 0 12px;
-    font-size: calc(11.5px * var(--ui-font-fix, 1));
-    border-radius: calc(9px * var(--sq));
+    height: 40px;
+    min-height: 40px;
+    padding: 0 14px;
+    font-size: calc(13.5px * var(--ui-font-fix, 1));
+    border-radius: calc(11px * var(--sq));
+  }
+  .action-primary-group {
+    gap: 8px;
+  }
+  .action-primary-group .gd-btn.is-play {
+    min-width: 96px;
+    padding: 0 18px;
+  }
+  .action-primary-group .gd-btn.is-hint {
+    min-width: 66px;
+  }
+  .action-primary-group .gd-btn.is-pass {
+    min-width: 68px;
+    margin-right: 10px;
   }
   .tool-pill {
-    height: 27px;
-    padding: 0 9px;
-    font-size: calc(10.5px * var(--ui-font-fix, 1));
+    height: 34px;
+    min-height: 34px;
+    padding: 0 11px;
+    font-size: calc(12px * var(--ui-font-fix, 1));
+  }
+  .combo-preview-pill {
+    padding: 2px 10px;
+    font-size: calc(11px * var(--ui-font-fix, 1));
+    bottom: calc(100% + 5px);
+  }
+  .combo-disambig.is-floating {
+    bottom: calc(100% + 5px);
   }
   .table-toast {
-    bottom: calc(112px + env(safe-area-inset-bottom));
+    bottom: calc(164px + env(safe-area-inset-bottom));
     padding: 6px 12px 6px 14px;
   }
 }
@@ -3657,9 +3773,9 @@ button:disabled {
     transform-origin: center center;
     --stage-w: var(--vvh, 100dvh);
     --stage-h: var(--vvw, 100vw);
-    --card-w: clamp(40px, 12.2vw, 49px);
+    --card-w: clamp(48px, 14.8vw, 62px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: clamp(11px, 3.1vw, 15px);
+    --stack-step: clamp(15px, 4.9vw, 21px);
     --played-overlap: -18px;
   }
   .stage-top {
@@ -3744,11 +3860,11 @@ button:disabled {
   }
   .seat-pos-3 {
     left: 8px;
-    top: 25%;
+    top: 22%;
   }
   .seat-pos-1 {
     right: 8px;
-    top: 25%;
+    top: 22%;
   }
   .rules-card {
     width: min(680px, 96%);
@@ -3804,71 +3920,87 @@ button:disabled {
     padding: 1px 6px;
   }
   .play-slot-2 {
-    top: 40px;
+    top: 36px;
   }
   .play-slot-3 {
-    left: 104px;
-    top: 26%;
+    left: 102px;
+    top: 22%;
   }
   .play-slot-1 {
-    right: 104px;
-    top: 26%;
+    right: 102px;
+    top: 22%;
   }
   .play-slot-0 {
-    top: 34%;
+    top: 27%;
     transform: translate(-50%, -50%);
   }
   .player-dock {
-    gap: 3px;
-    padding: 2px 8px 6px;
+    gap: 5px;
+    padding: 2px 12px 6px;
   }
   .action-dock {
-    min-height: 28px;
+    width: min(780px, 100%);
+    min-height: 40px;
+  }
+  .tool-pill.is-layout-toggle {
+    display: none;
   }
   .hand-area {
-    padding-top: 6px;
-    min-height: calc(var(--card-h) + 12px);
+    padding-top: 10px;
+    min-height: calc(var(--card-h) + 18px);
   }
   .hand-cols-track {
     gap: 0;
   }
   .hand-col {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--col-count, 10) - 1))
+      calc(var(--card-w) * 0.84),
+      calc((var(--stage-w) - var(--card-w) - 36px) / max(1, var(--col-count, 10) - 1))
     );
+  }
+  .hand-col.is-tall-col {
+    --stack-step: clamp(10.5px, 3vw, 14.5px);
+  }
+  .hand-col.is-tall-col .pcard.is-selected {
+    transform: translateY(-8px);
+  }
+  .hand-col.is-ultra-tall-col {
+    --stack-step: clamp(8.5px, 2.3vw, 11.5px);
+  }
+  .hand-col.is-ultra-tall-col .pcard.is-selected {
+    transform: translateY(-6px);
   }
   .hand-fan-slot {
     width: min(
-      calc(var(--card-w) * 0.4),
-      calc((var(--stage-w) - var(--card-w) - 16px) / max(1, var(--hand-count, 14) - 1))
+      calc(var(--card-w) * 0.72),
+      calc((var(--stage-w) - var(--card-w) - 32px) / max(1, var(--hand-count, 14) - 1))
     );
   }
   .pcard.is-lg .pcard-corner.is-br {
     display: none;
   }
   .pcard.is-lg .pcard-corner.is-tl {
-    top: 7.5px;
+    top: 7px;
     left: 5px;
   }
   .pcard.is-lg:not(.is-big-joker):not(.is-small-joker) .pcard-rank {
-    font-size: 19px;
+    font-size: 21px;
   }
   .pcard.is-lg:not(.is-big-joker):not(.is-small-joker) .pcard-rank.is-ten {
-    font-size: 17px;
+    font-size: 19px;
   }
   .pcard.is-lg.is-big-joker .pcard-corner.is-tl,
   .pcard.is-lg.is-small-joker .pcard-corner.is-tl {
-    top: 6.5px;
+    top: 6px;
     left: 4.5px;
   }
   .pcard.is-lg.is-big-joker .pcard-rank,
   .pcard.is-lg.is-small-joker .pcard-rank {
-    font-size: 7.8px;
+    font-size: 9px;
     line-height: 0.88;
   }
   .pcard.is-lg .pcard-suit {
-    font-size: 12.5px;
+    font-size: 14px;
   }
   .pcard.is-lg .pcard-art {
     inset: 0;
@@ -3876,29 +4008,54 @@ button:disabled {
     height: 100%;
   }
   .pcard.is-selected {
-    transform: translateY(-9px);
+    transform: translateY(-12px);
   }
   .hand-col-pill {
-    margin-top: 2px;
-    font-size: calc(9px * var(--ui-font-fix, 1));
-    padding: 1px 4px;
-    min-height: 15px;
+    margin-top: 3px;
+    font-size: calc(10px * var(--ui-font-fix, 1));
+    padding: 2px 6px;
+    min-width: 28px;
+    min-height: 21px;
     line-height: 1.1;
-    max-width: 100%;
+    max-width: calc(100% - 4px);
   }
   .gd-btn {
-    height: 29px;
-    padding: 0 11px;
-    font-size: calc(11.5px * var(--ui-font-fix, 1));
-    border-radius: calc(9px * var(--sq));
+    height: 39px;
+    min-height: 39px;
+    padding: 0 14px;
+    font-size: calc(13px * var(--ui-font-fix, 1));
+    border-radius: calc(11px * var(--sq));
+  }
+  .action-primary-group {
+    gap: 8px;
+  }
+  .action-primary-group .gd-btn.is-play {
+    min-width: 94px;
+    padding: 0 18px;
+  }
+  .action-primary-group .gd-btn.is-hint {
+    min-width: 64px;
+  }
+  .action-primary-group .gd-btn.is-pass {
+    min-width: 66px;
+    margin-right: 10px;
   }
   .tool-pill {
-    height: 26px;
-    padding: 0 8px;
-    font-size: calc(10.5px * var(--ui-font-fix, 1));
+    height: 33px;
+    min-height: 33px;
+    padding: 0 10px;
+    font-size: calc(11.5px * var(--ui-font-fix, 1));
+  }
+  .combo-preview-pill {
+    padding: 2px 10px;
+    font-size: calc(11px * var(--ui-font-fix, 1));
+    bottom: calc(100% + 5px);
+  }
+  .combo-disambig.is-floating {
+    bottom: calc(100% + 5px);
   }
   .table-toast {
-    bottom: 108px;
+    bottom: 160px;
     padding: 6px 12px 6px 14px;
   }
   .lobby-shell {
