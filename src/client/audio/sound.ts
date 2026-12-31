@@ -1,9 +1,9 @@
 /**
  * 满级掼蛋音频引擎：
  * - Web Audio 程序化牌桌音效（选牌、发牌、出牌、连牌、炸弹、同花顺、天王炸、进贡、接风、警报、胜负）
- * - 三首约 1 分钟无限循环程序化背景音乐（晴风雅集 / 茶馆轻爵 / 金秋跃拍），零外部音乐文件
+ * - 10 首 8-bit 复古电子背景音乐（HTMLAudioElement，支持随机轮播与单曲循环）+ Web Audio 程序化兜底
  * - 中文人声报牌（预采样 Audio Sprite public/voices/guandan.m4a 优先 + Web Speech API 兜底）
- * - 自动适配锁屏/后台省电暂停与无 AudioContext 测试环境静默降级
+ * - 自动适配锁屏/后台省电暂停与无 Audio/AudioContext 测试环境静默降级
  */
 
 import { cardRank } from '../../engine/cards.ts';
@@ -28,7 +28,19 @@ export type SoundName =
   | 'lose'
   | 'ui';
 
-export type BgmTrack = 'sunrise' | 'tea' | 'carnival';
+export type BgmTrackId =
+  | '01-sunlit-village'
+  | '02-starry-inn'
+  | '03-castle-waltz'
+  | '05-afternoon-jpop'
+  | '06-summer-sunset'
+  | '07-gold-morning'
+  | '08-quiet-path'
+  | '11-final-tile'
+  | '12-arcade-swing'
+  | '13-tea-time';
+
+export type BgmTrack = 'random' | BgmTrackId;
 
 export interface AudioPreferences {
   bgm: boolean;
@@ -39,10 +51,42 @@ export interface AudioPreferences {
 
 const DEFAULT_PREFS: AudioPreferences = {
   bgm: true,
-  bgmTrack: 'sunrise',
+  bgmTrack: 'random',
   sfx: true,
   voice: true,
 };
+
+const BGM_VOLUME = 0.3;
+
+const BGM_FILE_ENTRIES: readonly { id: BgmTrackId; label: string; file: string }[] = [
+  { id: '01-sunlit-village', label: '晴日小镇', file: '01-sunlit-village.mp3' },
+  { id: '02-starry-inn', label: '星空夜话', file: '02-starry-inn.mp3' },
+  { id: '03-castle-waltz', label: '复古圆舞', file: '03-castle-waltz.mp3' },
+  { id: '05-afternoon-jpop', label: '午后流行', file: '05-afternoon-jpop.mp3' },
+  { id: '06-summer-sunset', label: '夏日黄昏', file: '06-summer-sunset.mp3' },
+  { id: '07-gold-morning', label: '明快晨曲', file: '07-gold-morning.mp3' },
+  { id: '08-quiet-path', label: '林间静谧', file: '08-quiet-path.mp3' },
+  { id: '11-final-tile', label: '加番时刻', file: '11-final-tile.mp3' },
+  { id: '12-arcade-swing', label: '老街摇摆', file: '12-arcade-swing.mp3' },
+  { id: '13-tea-time', label: '轻盈茶点', file: '13-tea-time.mp3' },
+];
+
+const BGM_FILE_MAP: Record<BgmTrackId, string> = Object.fromEntries(
+  BGM_FILE_ENTRIES.map((t) => [t.id, t.file]),
+) as Record<BgmTrackId, string>;
+
+const BGM_TRACK_IDS: readonly BgmTrackId[] = BGM_FILE_ENTRIES.map((t) => t.id);
+
+export const BGM_TRACK_FILES: readonly string[] = BGM_FILE_ENTRIES.map((t) => t.file);
+
+export const BGM_TRACKS: readonly { id: BgmTrack; label: string }[] = [
+  { id: 'random', label: '随机' },
+  ...BGM_FILE_ENTRIES.map((t) => ({ id: t.id, label: t.label })),
+];
+
+export function isBgmTrack(v: unknown): v is BgmTrack {
+  return v === 'random' || (typeof v === 'string' && Object.prototype.hasOwnProperty.call(BGM_FILE_MAP, v));
+}
 
 const N = {
   C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.0, A3: 220.0, Bb3: 233.08, B3: 246.94,
@@ -61,8 +105,6 @@ interface BgmChord {
 type BgmTimbre = 'bell' | 'flute' | 'marimba';
 
 interface BgmTrackData {
-  id: BgmTrack;
-  label: string;
   stepSec: number;
   timbre: BgmTimbre;
   swing: number;
@@ -70,9 +112,8 @@ interface BgmTrackData {
   melody: readonly number[];
 }
 
+/** 程序化兜底旋律（无 Audio 或 MP3 加载失败时静默降级使用） */
 const TRACK_SUNRISE: BgmTrackData = {
-  id: 'sunrise',
-  label: '晴风雅集',
   stepSec: 0.228,
   timbre: 'bell',
   swing: 0,
@@ -114,106 +155,6 @@ const TRACK_SUNRISE: BgmTrackData = {
   ],
 };
 
-const TRACK_TEA: BgmTrackData = {
-  id: 'tea',
-  label: '茶馆轻爵',
-  stepSec: 0.246,
-  timbre: 'flute',
-  swing: 0.018,
-  chords: [
-    { bass: N.F3, fifth: N.C4, upper: N.A4, color: N.E5 },
-    { bass: N.D3, fifth: N.A3, upper: N.F4, color: N.C5 },
-    { bass: N.G3, fifth: N.D4, upper: N.Bb4, color: N.F5 },
-    { bass: N.C3, fifth: N.G3, upper: N.Bb4, color: N.E5 },
-    { bass: N.F3, fifth: N.C4, upper: N.A4, color: N.E5 },
-    { bass: N.A3, fifth: N.E4, upper: N.G4, color: N.C5 },
-    { bass: N.Bb3, fifth: N.F4, upper: N.D5, color: N.A5 },
-    { bass: N.C3, fifth: N.G3, upper: N.Bb4, color: N.D5 },
-    { bass: N.Bb3, fifth: N.F4, upper: N.D5, color: N.A5 },
-    { bass: N.A3, fifth: N.E4, upper: N.C5, color: N.G5 },
-    { bass: N.G3, fifth: N.D4, upper: N.Bb4, color: N.F5 },
-    { bass: N.C3, fifth: N.G3, upper: N.E4, color: N.Bb4 },
-    { bass: N.F3, fifth: N.C4, upper: N.A4, color: N.E5 },
-    { bass: N.D3, fifth: N.A3, upper: N.F4, color: N.C5 },
-    { bass: N.G3, fifth: N.D4, upper: N.Bb4, color: N.F5 },
-    { bass: N.C3, fifth: N.G3, upper: N.E4, color: N.Bb4 },
-  ],
-  melody: [
-    N.A4, 0, N.C5, N.D5, N.F5, 0, N.E5, N.D5,
-    N.C5, 0, N.A4, N.G4, N.A4, 0, N.C5, 0,
-    N.Bb4, 0, N.D5, N.C5, N.Bb4, N.A4, N.G4, 0,
-    N.G4, N.A4, N.Bb4, 0, N.D5, 0, N.C5, 0,
-    N.A4, 0, N.C5, N.F5, N.E5, 0, N.C5, N.A4,
-    N.G4, 0, N.A4, N.C5, N.E5, 0, N.D5, N.C5,
-    N.D5, 0, N.F5, N.D5, N.C5, 0, N.Bb4, N.A4,
-    N.G4, 0, N.Bb4, N.D5, N.C5, 0, 0, 0,
-    N.D5, 0, N.F5, N.G5, N.A5, 0, N.G5, N.F5,
-    N.E5, 0, N.C5, N.G4, N.A4, 0, N.C5, 0,
-    N.D5, N.C5, N.Bb4, 0, N.A4, N.G4, N.F4, 0,
-    N.G4, 0, N.Bb4, N.D5, N.C5, 0, N.E5, 0,
-    N.F5, 0, N.E5, N.C5, N.A4, 0, N.C5, N.D5,
-    N.F5, 0, N.D5, N.C5, N.A4, 0, N.F4, 0,
-    N.G4, N.A4, N.Bb4, N.D5, N.F5, 0, N.D5, N.C5,
-    N.C5, 0, N.Bb4, N.A4, N.G4, 0, 0, 0,
-  ],
-};
-
-const TRACK_CARNIVAL: BgmTrackData = {
-  id: 'carnival',
-  label: '金秋跃拍',
-  stepSec: 0.221,
-  timbre: 'marimba',
-  swing: 0,
-  chords: [
-    { bass: N.D3, fifth: N.A3, upper: N.Fs4, color: N.A4 },
-    { bass: N.A3, fifth: N.E4, upper: N.A4, color: N.E5 },
-    { bass: N.B3, fifth: N.Fs4, upper: N.D5, color: N.Fs5 },
-    { bass: N.G3, fifth: N.D4, upper: N.B4, color: N.D5 },
-    { bass: N.D3, fifth: N.A3, upper: N.Fs4, color: N.D5 },
-    { bass: N.G3, fifth: N.D4, upper: N.B4, color: N.E5 },
-    { bass: N.E3, fifth: N.B3, upper: N.G4, color: N.D5 },
-    { bass: N.A3, fifth: N.E4, upper: N.A4, color: N.E5 },
-    { bass: N.G3, fifth: N.D4, upper: N.B4, color: N.Fs5 },
-    { bass: N.A3, fifth: N.E4, upper: N.A4, color: N.E5 },
-    { bass: N.Fs4, fifth: N.A4, upper: N.D5, color: N.Fs5 },
-    { bass: N.B3, fifth: N.Fs4, upper: N.D5, color: N.A5 },
-    { bass: N.E3, fifth: N.B3, upper: N.G4, color: N.D5 },
-    { bass: N.A3, fifth: N.E4, upper: N.A4, color: N.E5 },
-    { bass: N.D3, fifth: N.A3, upper: N.Fs4, color: N.D5 },
-    { bass: N.A3, fifth: N.E4, upper: N.A4, color: N.D5 },
-  ],
-  melody: [
-    N.Fs5, N.A5, N.D6, 0, N.B5, N.A5, N.Fs5, 0,
-    N.E5, N.Fs5, N.A5, 0, N.Fs5, 0, N.E5, 0,
-    N.D5, N.E5, N.Fs5, N.A5, N.B5, 0, N.A5, N.Fs5,
-    N.G5, 0, N.B5, N.A5, N.G5, 0, N.E5, 0,
-    N.Fs5, 0, N.A5, N.D6, N.E6, 0, N.D6, N.B5,
-    N.B5, 0, N.G5, N.E5, N.G5, N.A5, N.B5, 0,
-    N.A5, N.G5, N.E5, 0, N.D5, N.E5, N.Fs5, 0,
-    N.E5, 0, N.A5, N.B5, N.A5, 0, 0, 0,
-    N.B5, 0, N.D6, N.B5, N.G5, 0, N.B5, N.D6,
-    N.E6, 0, N.D6, N.B5, N.A5, 0, N.Fs5, 0,
-    N.A5, N.B5, N.D6, 0, N.Fs6, N.D6, N.B5, 0,
-    N.B5, 0, N.Fs5, N.D5, N.Fs5, N.A5, N.B5, 0,
-    N.G5, 0, N.E5, N.G5, N.B5, 0, N.A5, N.G5,
-    N.Fs5, N.A5, N.D6, 0, N.E6, 0, N.D6, 0,
-    N.D6, N.B5, N.A5, N.Fs5, N.D5, 0, N.E5, N.Fs5,
-    N.A5, 0, N.Fs5, 0, N.D5, 0, 0, 0,
-  ],
-};
-
-const BGM_TRACK_MAP: Record<BgmTrack, BgmTrackData> = {
-  sunrise: TRACK_SUNRISE,
-  tea: TRACK_TEA,
-  carnival: TRACK_CARNIVAL,
-};
-
-export const BGM_TRACKS: readonly { id: BgmTrack; label: string }[] = [
-  TRACK_SUNRISE,
-  TRACK_TEA,
-  TRACK_CARNIVAL,
-].map((t) => ({ id: t.id, label: t.label }));
-
 /* ---------------- 全局音频上下文 ---------------- */
 
 let ctx: AudioContext | null = null;
@@ -224,6 +165,11 @@ let bgmTimer: ReturnType<typeof setInterval> | null = null;
 let bgmStep = 0;
 let bgmNextTime = 0;
 let bgmUnlocked = false;
+let bgmAudio: HTMLAudioElement | null = null;
+let bgmPlayingId: BgmTrackId | null = null;
+let bgmShuffleQueue: BgmTrackId[] = [];
+let bgmUseProceduralFallback = false;
+let bgmPlaySeq = 0;
 let noiseBuf: AudioBuffer | null = null;
 let muted = false;
 let prefs: AudioPreferences = { ...DEFAULT_PREFS };
@@ -360,11 +306,65 @@ function scheduleBgmBounce(
   o.stop(at + dur + 0.02);
 }
 
+function nextRandomTrackId(): BgmTrackId {
+  if (bgmShuffleQueue.length === 0) {
+    const pool = [...BGM_TRACK_IDS];
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = pool[i]!;
+      pool[i] = pool[j]!;
+      pool[j] = tmp;
+    }
+    if (bgmPlayingId !== null && pool.length > 1 && pool[0] === bgmPlayingId) {
+      const last = pool.length - 1;
+      const tmp = pool[0]!;
+      pool[0] = pool[last]!;
+      pool[last] = tmp;
+    }
+    bgmShuffleQueue = pool;
+  }
+  return bgmShuffleQueue.shift()!;
+}
+
+function stopProceduralBgm(): void {
+  if (bgmTimer !== null) {
+    clearInterval(bgmTimer);
+    bgmTimer = null;
+  }
+  if (ctx !== null && bgmGain !== null) {
+    bgmGain.gain.setTargetAtTime(0, ctx.currentTime, 0.06);
+  }
+}
+
+function stopHtmlBgm(dispose = false): void {
+  if (bgmAudio === null) return;
+  if (dispose) {
+    bgmAudio.onended = null;
+    bgmAudio.onerror = null;
+  }
+  try {
+    bgmAudio.pause();
+  } catch {
+    /* ignore */
+  }
+  if (dispose) {
+    try {
+      bgmAudio.removeAttribute('src');
+      bgmAudio.load();
+    } catch {
+      /* ignore */
+    }
+    bgmAudio = null;
+    bgmPlayingId = null;
+  }
+}
+
 function pumpBgm(): void {
+  if (!bgmUseProceduralFallback) return;
   if (ctx === null || bgmBus === null || muted || !prefs.bgm) return;
   const c = ctx;
   if (c.state === 'suspended') return;
-  const track = BGM_TRACK_MAP[prefs.bgmTrack] ?? TRACK_SUNRISE;
+  const track = TRACK_SUNRISE;
   if (bgmNextTime < c.currentTime) bgmNextTime = c.currentTime + 0.05;
   while (bgmNextTime < c.currentTime + 0.85) {
     const bar = Math.floor(bgmStep / 8);
@@ -379,27 +379,101 @@ function pumpBgm(): void {
   }
 }
 
-function syncBgmLoop(): void {
-  if (typeof window === 'undefined') return;
-  const shouldPlay = bgmUnlocked && !muted && prefs.bgm;
-  if (ctx !== null && bgmGain !== null) {
-    bgmGain.gain.setTargetAtTime(shouldPlay ? 1 : 0, ctx.currentTime, 0.08);
-  }
-  if (!shouldPlay) {
-    if (bgmTimer !== null) {
-      clearInterval(bgmTimer);
-      bgmTimer = null;
-    }
-    return;
-  }
+function syncProceduralBgmLoop(): void {
   const c = ensureAudio();
   if (c === null) return;
   if (c.state === 'suspended') void c.resume();
+  if (bgmGain !== null) {
+    bgmGain.gain.setTargetAtTime(1, c.currentTime, 0.08);
+  }
   if (bgmTimer === null) {
     bgmNextTime = Math.max(bgmNextTime, c.currentTime + 0.06);
     pumpBgm();
     bgmTimer = setInterval(pumpBgm, 120);
   }
+}
+
+function startHtmlBgmTrack(trackId: BgmTrackId): void {
+  stopProceduralBgm();
+  stopHtmlBgm(true);
+  if (typeof Audio === 'undefined') {
+    bgmUseProceduralFallback = true;
+    syncProceduralBgmLoop();
+    return;
+  }
+  const seq = ++bgmPlaySeq;
+  const file = BGM_FILE_MAP[trackId];
+  const audio = new Audio(`./audio/bgm/${file}`);
+  audio.volume = BGM_VOLUME;
+  audio.preload = 'auto';
+  audio.loop = prefs.bgmTrack !== 'random';
+  bgmAudio = audio;
+  bgmPlayingId = trackId;
+  audio.onended = () => {
+    if (seq !== bgmPlaySeq || bgmAudio !== audio) return;
+    if (prefs.bgmTrack === 'random' && bgmUnlocked && !muted && prefs.bgm) {
+      startHtmlBgmTrack(nextRandomTrackId());
+    }
+  };
+  audio.onerror = () => {
+    if (seq !== bgmPlaySeq || bgmAudio !== audio) return;
+    stopHtmlBgm(true);
+    bgmUseProceduralFallback = true;
+    syncProceduralBgmLoop();
+  };
+  const p = audio.play();
+  if (p !== undefined && typeof p.catch === 'function') {
+    void p.catch((err: unknown) => {
+      if (seq !== bgmPlaySeq || bgmAudio !== audio) return;
+      const name =
+        err !== null && typeof err === 'object' && 'name' in err
+          ? String((err as { name?: unknown }).name)
+          : '';
+      if (name === 'AbortError' || name === 'NotAllowedError') return;
+      stopHtmlBgm(true);
+      bgmUseProceduralFallback = true;
+      syncProceduralBgmLoop();
+    });
+  }
+}
+
+function syncBgmLoop(forceRestart = false): void {
+  if (typeof window === 'undefined') return;
+  const hidden = typeof document !== 'undefined' && document.hidden;
+  const shouldPlay = bgmUnlocked && !muted && prefs.bgm && !hidden;
+  if (!shouldPlay) {
+    stopProceduralBgm();
+    stopHtmlBgm(false);
+    return;
+  }
+  if (typeof Audio === 'undefined' || bgmUseProceduralFallback) {
+    stopHtmlBgm(true);
+    bgmUseProceduralFallback = true;
+    syncProceduralBgmLoop();
+    return;
+  }
+  stopProceduralBgm();
+  const desiredLoop = prefs.bgmTrack !== 'random';
+  if (
+    !forceRestart &&
+    bgmAudio !== null &&
+    bgmPlayingId !== null &&
+    (prefs.bgmTrack === 'random' || bgmPlayingId === prefs.bgmTrack)
+  ) {
+    bgmAudio.loop = desiredLoop;
+    bgmAudio.volume = BGM_VOLUME;
+    if (bgmAudio.paused) {
+      const p = bgmAudio.play();
+      if (p !== undefined && typeof p.catch === 'function') {
+        void p.catch(() => {
+          /* ignore autoplay block until next gesture */
+        });
+      }
+    }
+    return;
+  }
+  const targetId = prefs.bgmTrack === 'random' ? nextRandomTrackId() : prefs.bgmTrack;
+  startHtmlBgmTrack(targetId);
 }
 
 /* ---------------- 牌桌程序化音效原语 ---------------- */
@@ -789,7 +863,10 @@ export function unlockAudio(): void {
   const c = ensureAudio();
   const wasSuspended = c !== null && c.state === 'suspended';
   if (wasSuspended) void c.resume();
-  if (!wasUnlocked || wasSuspended || bgmTimer === null) syncBgmLoop();
+  const htmlPaused = bgmAudio !== null && bgmAudio.paused;
+  if (!wasUnlocked || wasSuspended || htmlPaused || (bgmAudio === null && bgmTimer === null)) {
+    syncBgmLoop();
+  }
   if (c !== null) void loadVoiceSprite(c);
 }
 
@@ -819,7 +896,9 @@ export function setAudioPreferences(next: Partial<AudioPreferences>): void {
   prefs = merged;
 
   if (trackChanged) {
+    bgmUseProceduralFallback = false;
     bgmStep = 0;
+    if (merged.bgmTrack === 'random') bgmShuffleQueue = [];
     if (ctx !== null && bgmGain !== null) {
       if (bgmBus !== null) {
         const old = bgmBus;
@@ -842,8 +921,7 @@ export function setAudioPreferences(next: Partial<AudioPreferences>): void {
     }
   }
   if (voiceOff) stopActiveVoice();
-  if (bgmChanged || trackChanged) syncBgmLoop();
-  if (trackChanged && bgmUnlocked && !muted && prefs.bgm) pumpBgm();
+  if (bgmChanged || trackChanged) syncBgmLoop(trackChanged);
 }
 
 export function playSound(name: SoundName): void {
@@ -942,6 +1020,10 @@ export function resetAudio(): void {
   stopActiveVoice();
   spriteData = null;
   spritePending = null;
+  bgmPlaySeq++;
+  stopHtmlBgm(true);
+  bgmShuffleQueue = [];
+  bgmUseProceduralFallback = false;
   if (bgmTimer !== null) {
     clearInterval(bgmTimer);
     bgmTimer = null;
@@ -961,10 +1043,8 @@ export function resetAudio(): void {
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
-      if (bgmTimer !== null) {
-        clearInterval(bgmTimer);
-        bgmTimer = null;
-      }
+      stopProceduralBgm();
+      stopHtmlBgm(false);
       if (ctx !== null && ctx.state === 'running') void ctx.suspend();
     } else if (bgmUnlocked) {
       if (ctx !== null && ctx.state === 'suspended') void ctx.resume();

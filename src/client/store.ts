@@ -10,7 +10,7 @@ import { aiAction } from '../engine/rules/ai.ts';
 import type { Action, AiDifficulty, GameEvent, GameState, MatchMode, Seat } from '../engine/types.ts';
 import { AI_SPEED_DELAY_MS } from '../shared/lanProtocol.ts';
 import type { AiSpeed } from '../shared/lanProtocol.ts';
-import type { BgmTrack } from './audio/sound.ts';
+import { isBgmTrack, type BgmTrack } from './audio/sound.ts';
 import type { GraphicsQualitySetting } from './graphicsQuality.ts';
 
 export type HandLayoutMode = 'columns' | 'fan';
@@ -48,7 +48,7 @@ const LS_SETTINGS_KEY = 'happy-guandan:settings:v1';
 
 export const DEFAULT_SETTINGS: GameSettings = {
   bgm: true,
-  bgmTrack: 'sunrise',
+  bgmTrack: 'random',
   sfx: true,
   voice: true,
   aiSpeed: 'normal',
@@ -68,10 +68,7 @@ function loadSettings(): { settings: GameSettings; muted: boolean } {
       muted: p.muted === true,
       settings: {
         bgm: typeof p.bgm === 'boolean' ? p.bgm : DEFAULT_SETTINGS.bgm,
-        bgmTrack:
-          p.bgmTrack === 'sunrise' || p.bgmTrack === 'tea' || p.bgmTrack === 'carnival'
-            ? p.bgmTrack
-            : DEFAULT_SETTINGS.bgmTrack,
+        bgmTrack: isBgmTrack(p.bgmTrack) ? p.bgmTrack : DEFAULT_SETTINGS.bgmTrack,
         sfx: typeof p.sfx === 'boolean' ? p.sfx : DEFAULT_SETTINGS.sfx,
         voice: typeof p.voice === 'boolean' ? p.voice : DEFAULT_SETTINGS.voice,
         aiSpeed:

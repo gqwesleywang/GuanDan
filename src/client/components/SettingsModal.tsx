@@ -81,21 +81,9 @@ export function SettingsModal({
             </button>
           </div>
 
-          <div className="set-row">
-            <span>背景音乐</span>
-            <div className="set-right">
-              <div className="pill-group">
-                {BGM_TRACKS.map((t) => (
-                  <button
-                    key={t.id}
-                    type="button"
-                    className={`seg-pill${settings.bgm && settings.bgmTrack === t.id ? ' is-active' : ''}`}
-                    onClick={() => onUpdate({ bgmTrack: t.id, bgm: true })}
-                  >
-                    {t.label}
-                  </button>
-                ))}
-              </div>
+          <div className="set-row is-bgm-row">
+            <div className="set-bgm-head">
+              <span>背景音乐</span>
               <button
                 type="button"
                 className={`seg-pill${settings.bgm ? ' is-active' : ''}`}
@@ -103,6 +91,18 @@ export function SettingsModal({
               >
                 {settings.bgm ? '开' : '关'}
               </button>
+            </div>
+            <div className="pill-group is-bgm-tracks">
+              {BGM_TRACKS.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`seg-pill${t.id === 'random' ? ' is-bgm-random' : ''}${settings.bgm && settings.bgmTrack === t.id ? ' is-active' : ''}`}
+                  onClick={() => onUpdate({ bgmTrack: t.id, bgm: true })}
+                >
+                  {t.label}
+                </button>
+              ))}
             </div>
           </div>
 

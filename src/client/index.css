@@ -3190,6 +3190,32 @@ button:disabled {
   gap: 6px;
   flex-wrap: wrap;
 }
+.set-row.is-bgm-row {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+.set-bgm-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.pill-group.is-bgm-tracks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+.pill-group.is-bgm-tracks .seg-pill {
+  padding: 6px 6px;
+  font-size: 12px;
+  text-align: center;
+  white-space: nowrap;
+}
+.pill-group.is-bgm-tracks .seg-pill.is-bgm-random {
+  grid-column: 1 / -1;
+}
 .set-row.is-footer {
   background: transparent;
   box-shadow: none;
