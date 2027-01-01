@@ -1387,8 +1387,8 @@ button:disabled {
   height: 80px;
 }
 .pcard.is-sm {
-  width: clamp(42px, 4.6vw, 54px);
-  height: calc(clamp(42px, 4.6vw, 54px) * var(--card-ratio));
+  width: var(--played-card-w, clamp(42px, 4.6vw, 54px));
+  height: calc(var(--played-card-w, clamp(42px, 4.6vw, 54px)) * var(--card-ratio));
   border-radius: calc(6px * var(--sq));
 }
 .pcard.is-xs {
@@ -1420,13 +1420,13 @@ button:disabled {
   transform: rotate(180deg);
 }
 .pcard.is-lg .pcard-rank {
-  font-size: clamp(13px, calc(var(--card-w) * 0.235), 26px);
+  font-size: clamp(13px, calc(var(--card-w) * 0.235), 34px);
   letter-spacing: -0.02em;
   white-space: pre-line;
   text-align: center;
 }
 .pcard.is-lg .pcard-rank.is-ten {
-  font-size: clamp(12px, calc(var(--card-w) * 0.215), 24px);
+  font-size: clamp(12px, calc(var(--card-w) * 0.215), 31px);
   letter-spacing: -0.06em !important;
   padding-right: 0.02em;
 }
@@ -1435,7 +1435,7 @@ button:disabled {
   padding-right: 0.02em;
 }
 .pcard.is-lg .pcard-suit {
-  font-size: clamp(10px, calc(var(--card-w) * 0.145), 16.5px);
+  font-size: clamp(10px, calc(var(--card-w) * 0.145), 22px);
   margin-top: 2px;
 }
 /* 方块与黑桃在字体中视觉偏小，微幅放大以与红桃/梅花视觉齐平 */
@@ -1502,7 +1502,7 @@ button:disabled {
 }
 .pcard.is-big-joker .pcard-rank,
 .pcard.is-small-joker .pcard-rank {
-  font-size: clamp(8.5px, calc(var(--card-w) * 0.132), 14.5px);
+  font-size: clamp(8.5px, calc(var(--card-w) * 0.132), 18.5px);
   line-height: 0.9;
   letter-spacing: 0;
   font-weight: 600;
@@ -4162,13 +4162,14 @@ button:disabled {
   }
 }
 
-/* 桌面端（>= 1280px）放大手牌、出牌与操作台观感 */
+/* 桌面端（>= 1280px）放大手牌、另三家出牌与操作台观感 */
 @media (min-width: 1280px) and (min-height: 700px) {
   :root {
-    --card-w: clamp(86px, 6.8vw, 100px);
+    --card-w: clamp(94px, 7.2vw, 112px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: clamp(25px, 2.7vh, 29px);
-    --played-overlap: -16px;
+    --stack-step: clamp(26px, 2.8vh, 31px);
+    --played-card-w: clamp(72px, 5.5vw, 86px);
+    --played-overlap: -22px;
   }
   .cn-corner {
     width: 204px;
@@ -4230,35 +4231,58 @@ button:disabled {
     bottom: calc(clamp(280px, 38vh, 350px) + env(safe-area-inset-bottom));
   }
   .player-dock {
-    padding-bottom: calc(45px + env(safe-area-inset-bottom));
+    padding-bottom: calc(36px + env(safe-area-inset-bottom));
   }
   .play-slot-2 {
-    top: calc(152px + env(safe-area-inset-top));
+    top: calc(144px + env(safe-area-inset-top));
   }
   .play-slot-3 {
-    left: calc(254px + env(safe-area-inset-left));
-    top: 40%;
+    left: calc(222px + env(safe-area-inset-left));
+    top: 37%;
   }
   .play-slot-1 {
-    right: calc(254px + env(safe-area-inset-right));
-    top: 40%;
+    right: calc(222px + env(safe-area-inset-right));
+    top: 37%;
   }
   .play-slot-0 {
-    top: 47%;
+    top: 45%;
+  }
+  .play-slot-2 .played-cards-row,
+  .play-slot-3 .played-cards-row,
+  .play-slot-1 .played-cards-row,
+  .play-slot-0 .played-cards-row {
+    transform: rotateX(10deg) scale(1);
   }
   .pcard.is-sm {
-    width: clamp(58px, 4.6vw, 70px);
-    height: calc(clamp(58px, 4.6vw, 70px) * var(--card-ratio));
+    border-radius: calc(8px * var(--sq));
+  }
+  .pcard.is-sm .pcard-corner.is-tl {
+    top: calc(var(--played-card-w) * 0.085);
+    left: calc(var(--played-card-w) * 0.055);
   }
   .pcard.is-sm .pcard-rank {
-    font-size: 17px;
+    font-size: calc(var(--played-card-w) * 0.285);
+  }
+  .pcard.is-sm .pcard-rank.is-ten {
+    font-size: calc(var(--played-card-w) * 0.255);
   }
   .pcard.is-sm .pcard-suit {
-    font-size: 13px;
+    font-size: calc(var(--played-card-w) * 0.19);
+    margin-top: 2px;
+  }
+  .pcard.is-sm.is-big-joker .pcard-corner.is-tl,
+  .pcard.is-sm.is-small-joker .pcard-corner.is-tl {
+    top: calc(var(--played-card-w) * 0.082);
+    left: calc(var(--played-card-w) * 0.05);
   }
   .pcard.is-sm.is-big-joker .pcard-rank,
   .pcard.is-sm.is-small-joker .pcard-rank {
-    font-size: 7.5px;
+    font-size: calc(var(--played-card-w) * 0.132);
+    line-height: 0.88;
+  }
+  .played-combo-tag {
+    padding: 4px 13px;
+    font-size: 12.5px;
   }
   .pcard.is-selected {
     transform: translateY(-22px);
@@ -4284,9 +4308,11 @@ button:disabled {
 
 @media (min-width: 1600px) and (min-height: 820px) {
   :root {
-    --card-w: 106px;
+    --card-w: clamp(112px, 6.8vw, 126px);
     --card-h: calc(var(--card-w) * var(--card-ratio));
-    --stack-step: 31px;
+    --stack-step: clamp(31px, 3.2vh, 35px);
+    --played-card-w: clamp(88px, 5.4vw, 100px);
+    --played-overlap: -25px;
   }
   .level-pill {
     padding: 12px 24px 10px;
@@ -4316,29 +4342,48 @@ button:disabled {
     bottom: calc(clamp(320px, 41vh, 390px) + env(safe-area-inset-bottom));
   }
   .player-dock {
-    padding-bottom: calc(57px + env(safe-area-inset-bottom));
+    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+  }
+  .play-slot-2 {
+    top: calc(154px + env(safe-area-inset-top));
+  }
+  .play-slot-3 {
+    left: calc(242px + env(safe-area-inset-left));
+    top: 38%;
+  }
+  .play-slot-1 {
+    right: calc(242px + env(safe-area-inset-right));
+    top: 38%;
+  }
+  .play-slot-0 {
+    top: 46%;
+  }
+}
+
+@media (min-width: 1920px) and (min-height: 980px) {
+  :root {
+    --card-w: clamp(124px, 6.5vw, 140px);
+    --card-h: calc(var(--card-w) * var(--card-ratio));
+    --stack-step: clamp(35px, 3.3vh, 40px);
+    --played-card-w: clamp(100px, 5.2vw, 114px);
+    --played-overlap: -28px;
+  }
+  .player-dock {
+    padding-bottom: calc(50px + env(safe-area-inset-bottom));
   }
   .play-slot-2 {
     top: calc(164px + env(safe-area-inset-top));
   }
   .play-slot-3 {
-    left: calc(278px + env(safe-area-inset-left));
-    top: 40%;
+    left: calc(268px + env(safe-area-inset-left));
+    top: 38%;
   }
   .play-slot-1 {
-    right: calc(278px + env(safe-area-inset-right));
-    top: 40%;
+    right: calc(268px + env(safe-area-inset-right));
+    top: 38%;
   }
-  .pcard.is-sm {
-    width: 74px;
-    height: calc(74px * var(--card-ratio));
-  }
-  .pcard.is-sm .pcard-rank {
-    font-size: 18px;
-  }
-  .pcard.is-sm.is-big-joker .pcard-rank,
-  .pcard.is-sm.is-small-joker .pcard-rank {
-    font-size: 7.5px;
+  .play-slot-0 {
+    top: 47%;
   }
 }
 

@@ -180,8 +180,18 @@ interface VoiceSpriteData {
   pronunciationVersion: number;
 }
 
-const LEGACY_MISPRONOUNCED_KEYS = new Set(['bomb4', 'bomb5', 'bomb6', 'bombBig']);
+interface VoiceSpriteRaw {
+  clips: Record<string, readonly [number, number]>;
+  pronunciationVersion: number;
+  buffer: ArrayBuffer;
+}
 
+const LEGACY_MISPRONOUNCED_KEYS = new Set(['bomb4', 'bomb5', 'bomb6', 'bombBig']);
+const VOICE_SPRITE_WAIT_TIMEOUT_MS = 320;
+const VOICE_GAIN = 1.28;
+
+let rawSpriteData: VoiceSpriteRaw | null = null;
+let rawSpritePending: Promise<VoiceSpriteRaw | null> | null = null;
 let spriteData: VoiceSpriteData | null = null;
 let spritePending: Promise<VoiceSpriteData | null> | null = null;
 let activeVoiceSource: AudioBufferSourceNode | null = null;
@@ -685,10 +695,14 @@ function stopActiveVoice(): void {
   }
 }
 
-function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
-  if (spriteData !== null) return Promise.resolve(spriteData);
-  if (spritePending !== null) return spritePending;
-  if (typeof fetch !== 'function' || typeof c.decodeAudioData !== 'function') {
+/**
+ * 提前在首页大厅静默拉取语音报牌资源（无需 AudioContext），
+ * 避免开局瞬间与 BGM 下载竞争带宽导致前几手报牌缺失。
+ */
+export function preloadVoiceAssets(): Promise<VoiceSpriteRaw | null> {
+  if (rawSpriteData !== null) return Promise.resolve(rawSpriteData);
+  if (rawSpritePending !== null) return rawSpritePending;
+  if (typeof window === 'undefined' || typeof fetch !== 'function') {
     return Promise.resolve(null);
   }
   const job = Promise.all([
@@ -702,7 +716,7 @@ function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
     ),
     fetch('./voices/guandan.m4a').then((r) => (r.ok ? r.arrayBuffer() : null)),
   ])
-    .then(async ([meta, buf]) => {
+    .then(([meta, buf]) => {
       if (!meta?.clips || !buf) {
         reportClientIssue({
           kind: 'media_error',
@@ -712,11 +726,44 @@ function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
         });
         return null;
       }
-      const decoded = await c.decodeAudioData(buf);
-      spriteData = {
-        buffer: decoded,
+      rawSpriteData = {
         clips: meta.clips,
         pronunciationVersion: meta.pronunciationVersion ?? 1,
+        buffer: buf,
+      };
+      return rawSpriteData;
+    })
+    .catch((err) => {
+      reportClientIssue({
+        kind: 'media_error',
+        severity: 'warn',
+        message: `中文报牌语音包加载失败：${err instanceof Error ? err.message : 'unknown'}`,
+        fingerprint: 'media_error:voice-sprite-fetch',
+      });
+      return null;
+    })
+    .finally(() => {
+      rawSpritePending = null;
+    });
+  rawSpritePending = job;
+  return job;
+}
+
+function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
+  if (spriteData !== null) return Promise.resolve(spriteData);
+  if (spritePending !== null) return spritePending;
+  if (typeof c.decodeAudioData !== 'function') {
+    return Promise.resolve(null);
+  }
+  const job = preloadVoiceAssets()
+    .then(async (raw) => {
+      if (raw === null) return null;
+      // 使用 slice(0) 避免 decodeAudioData 分离缓存的 ArrayBuffer，便于后续重试
+      const decoded = await c.decodeAudioData(raw.buffer.slice(0));
+      spriteData = {
+        buffer: decoded,
+        clips: raw.clips,
+        pronunciationVersion: raw.pronunciationVersion,
       };
       return spriteData;
     })
@@ -724,7 +771,7 @@ function loadVoiceSprite(c: AudioContext): Promise<VoiceSpriteData | null> {
       reportClientIssue({
         kind: 'media_error',
         severity: 'warn',
-        message: `中文报牌语音包加载或解码失败：${err instanceof Error ? err.message : 'unknown'}`,
+        message: `中文报牌语音包解码失败：${err instanceof Error ? err.message : 'unknown'}`,
         fingerprint: 'media_error:voice-sprite-decode',
       });
       return null;
@@ -771,14 +818,26 @@ function playVoiceQueue(items: readonly VoiceItem[]): void {
     speakFallback(items.map((x) => x.text).join('，'));
     return;
   }
-  if (c.state === 'suspended') void c.resume();
 
-  const runWithSprite = (data: VoiceSpriteData | null): void => {
+  const ensureRunning = async (): Promise<void> => {
+    if (c.state === 'suspended' && typeof c.resume === 'function') {
+      try {
+        await c.resume();
+      } catch {
+        /* ignore */
+      }
+    }
+  };
+
+  const runWithSprite = async (data: VoiceSpriteData | null): Promise<void> => {
     if (seq !== voiceSeq || muted || !prefs.voice) return;
     if (data === null) {
       speakFallback(items.map((x) => x.text).join('，'));
       return;
     }
+    await ensureRunning();
+    if (seq !== voiceSeq || muted || !prefs.voice) return;
+
     const playStep = (idx: number): void => {
       if (seq !== voiceSeq || muted || !prefs.voice || idx >= items.length || master === null) return;
       const item = items[idx]!;
@@ -796,7 +855,7 @@ function playVoiceQueue(items: readonly VoiceItem[]): void {
       const src = c.createBufferSource();
       src.buffer = data.buffer;
       const g = c.createGain();
-      g.gain.value = 1.08;
+      g.gain.value = VOICE_GAIN;
       src.connect(g);
       g.connect(master);
       src.onended = () => {
@@ -818,10 +877,25 @@ function playVoiceQueue(items: readonly VoiceItem[]): void {
   };
 
   if (spriteData !== null) {
-    runWithSprite(spriteData);
-  } else {
-    void loadVoiceSprite(c).then(runWithSprite);
+    void runWithSprite(spriteData);
+    return;
   }
+
+  // 若开局瞬间语音包仍在弱网下载/解码中，短暂等待后立即切兜底报牌，避免开局前几手无声
+  let settled = false;
+  const spriteJob = loadVoiceSprite(c);
+  const fallbackTimer = setTimeout(() => {
+    if (settled || seq !== voiceSeq || muted || !prefs.voice) return;
+    settled = true;
+    speakFallback(items.map((x) => x.text).join('，'));
+  }, VOICE_SPRITE_WAIT_TIMEOUT_MS);
+
+  void spriteJob.then((data) => {
+    clearTimeout(fallbackTimer);
+    if (settled) return;
+    settled = true;
+    void runWithSprite(data);
+  });
 }
 
 /** 根据打出的牌型映射语音词条 */
@@ -1018,6 +1092,8 @@ export function playEvents(events: readonly GameEvent[], myTeam: 0 | 1): void {
 
 export function resetAudio(): void {
   stopActiveVoice();
+  rawSpriteData = null;
+  rawSpritePending = null;
   spriteData = null;
   spritePending = null;
   bgmPlaySeq++;

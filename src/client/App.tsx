@@ -19,6 +19,7 @@ import { computePointsDelta } from '../shared/leaderboard.ts';
 import {
   playEvents,
   playSound,
+  preloadVoiceAssets,
   setAudioPreferences,
   setMuted,
   unlockAudio,
@@ -357,6 +358,7 @@ function GameApp() {
   }, [cs.muted, cs.settings.bgm, cs.settings.bgmTrack, cs.settings.sfx, cs.settings.voice]);
 
   useEffect(() => {
+    void preloadVoiceAssets();
     const onUnlock = (): void => unlockAudio();
     window.addEventListener('pointerdown', onUnlock, { passive: true });
     window.addEventListener('keydown', onUnlock, { passive: true });

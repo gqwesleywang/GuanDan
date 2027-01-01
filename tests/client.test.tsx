@@ -3,10 +3,10 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ActionBar } from '../src/client/components/ActionBar.tsx';
 import { App } from '../src/client/App.tsx';
-import { resetAudio } from '../src/client/audio/sound.ts';
+import { playEvents, preloadVoiceAssets, resetAudio } from '../src/client/audio/sound.ts';
 import { clearStoredSettings } from '../src/client/store.ts';
 
 beforeEach(() => {
@@ -198,5 +198,112 @@ describe('客户端渲染与核心交互冒烟测试', () => {
 
     fireEvent.click(screen.getByTestId('btn-settings'));
     expect(screen.getByTestId('setting-reset-match')).toBeTruthy();
+  });
+
+  it('开局语音包预加载失败或较慢时首手出牌能及时兜底播报，避免开局静默', async () => {
+    vi.useFakeTimers();
+    const spoken: string[] = [];
+    const origFetch = globalThis.fetch;
+    const origSpeech = window.speechSynthesis;
+    const origUtterance = globalThis.SpeechSynthesisUtterance;
+    const origAC = (window as unknown as { AudioContext?: unknown }).AudioContext;
+
+    class MockUtterance {
+      text: string;
+      lang = '';
+      rate = 1;
+      volume = 1;
+      voice: unknown = null;
+      constructor(text: string) {
+        this.text = text;
+      }
+    }
+
+    // 模拟弱网：语音包 fetch 一直挂起未返回
+    globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+    Object.defineProperty(window, 'speechSynthesis', {
+      configurable: true,
+      value: {
+        getVoices: () => [],
+        cancel: vi.fn(),
+        speak: vi.fn((u: { text: string }) => {
+          spoken.push(u.text);
+        }),
+      },
+    });
+    (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
+      MockUtterance;
+    (window as unknown as { AudioContext: unknown }).AudioContext = class MockAudioContext {
+      state = 'running';
+      currentTime = 0;
+      sampleRate = 44100;
+      destination = {};
+      resume = vi.fn(() => Promise.resolve());
+      decodeAudioData = vi.fn(() => new Promise(() => {}));
+      createGain = () => ({
+        gain: { value: 1, setTargetAtTime: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+      });
+      createBuffer = () => ({ getChannelData: () => new Float32Array(44100) });
+      createBufferSource = () => ({
+        buffer: null,
+        playbackRate: { value: 1 },
+        connect: vi.fn(),
+        disconnect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+      createBiquadFilter = () => ({
+        type: 'bandpass',
+        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        Q: { value: 1 },
+        connect: vi.fn(),
+      });
+      createOscillator = () => ({
+        type: 'sine',
+        frequency: { setValueAtTime: vi.fn(), exponentialRampToValueAtTime: vi.fn() },
+        connect: vi.fn(),
+        start: vi.fn(),
+        stop: vi.fn(),
+      });
+    };
+
+    try {
+      void preloadVoiceAssets();
+      playEvents(
+        [
+          {
+            t: 'play',
+            seat: 1,
+            remaining: 25,
+            combo: {
+              type: 'pair',
+              cards: [0, 54],
+              mainPower: 2,
+              bombTier: 0,
+              length: 2,
+              wildBindings: [],
+              displayOrder: [0, 54],
+            },
+          },
+        ],
+        0,
+      );
+
+      // 超过短等待阈值（320ms）后，立即触发兜底报牌，不静默
+      await vi.advanceTimersByTimeAsync(360);
+      expect(spoken).toEqual(['对二']);
+    } finally {
+      vi.useRealTimers();
+      globalThis.fetch = origFetch;
+      Object.defineProperty(window, 'speechSynthesis', {
+        configurable: true,
+        value: origSpeech,
+      });
+      (globalThis as unknown as { SpeechSynthesisUtterance: unknown }).SpeechSynthesisUtterance =
+        origUtterance;
+      (window as unknown as { AudioContext?: unknown }).AudioContext = origAC;
+    }
   });
 });
