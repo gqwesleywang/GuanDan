@@ -157,4 +157,46 @@ describe('客户端渲染与核心交互冒烟测试', () => {
     expect(screen.getByTestId('btn-play').textContent).toBe('出牌');
     expect(document.querySelector('.combo-preview-pill')?.textContent).toContain('对子');
   });
+
+  it('大厅与对局/结算页面均保持顶部功能栏可用，且独立于牌桌层不被结算遮罩挡住', () => {
+    render(createElement(App));
+    expect(screen.getByTestId('home-lobby')).toBeTruthy();
+
+    // 大厅页即展示声音/全屏/榜/规则/设置，不展示多余的「大厅」返回键
+    const topBar = screen.getByTestId('global-top-actions');
+    expect(topBar).toBeTruthy();
+    expect(screen.getByTestId('btn-mute')).toBeTruthy();
+    expect(screen.getByTestId('btn-fullscreen')).toBeTruthy();
+    expect(screen.getByTestId('btn-leaderboard')).toBeTruthy();
+    expect(screen.getByTestId('btn-rules')).toBeTruthy();
+    expect(screen.getByTestId('btn-settings')).toBeTruthy();
+    expect(screen.queryByTestId('btn-lobby')).toBeNull();
+
+    // 大厅内可直接打开设置与规则弹窗，且大厅内不显示「重新开赛」
+    fireEvent.click(screen.getByTestId('btn-settings'));
+    expect(screen.getByTestId('settings-modal')).toBeTruthy();
+    expect(screen.queryByTestId('setting-reset-match')).toBeNull();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('settings-modal')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('btn-rules'));
+    expect(screen.getByTestId('rules-modal')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('rules-modal')).toBeNull();
+
+    // 静音按钮在大厅直接切换状态
+    const muteBtn = screen.getByTestId('btn-mute');
+    expect(muteBtn.classList.contains('is-muted')).toBe(false);
+    fireEvent.click(muteBtn);
+    expect(muteBtn.classList.contains('is-muted')).toBe(true);
+
+    // 进入对局后，顶部栏位于 game-table 外部兄弟层级（可浮在结算弹窗之上）并显示「大厅」按钮
+    fireEvent.click(screen.getByTestId('solo-start'));
+    const table = screen.getByTestId('game-table');
+    expect(table.contains(topBar)).toBe(false);
+    expect(screen.getByTestId('btn-lobby')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('btn-settings'));
+    expect(screen.getByTestId('setting-reset-match')).toBeTruthy();
+  });
 });

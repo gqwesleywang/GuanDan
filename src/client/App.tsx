@@ -35,6 +35,7 @@ import { SettingsModal } from './components/SettingsModal.tsx';
 import { SettlementModal } from './components/SettlementModal.tsx';
 import { TableCenterMotif, TableCornerHaitang } from './components/TableArt.tsx';
 import { TableVfx } from './components/TableVfx.tsx';
+import { TopActionsBar } from './components/TopActionsBar.tsx';
 
 const AdminConsolePage = lazy(() =>
   import('./components/AdminConsolePage.tsx').then((m) => ({ default: m.AdminConsolePage })),
@@ -869,16 +870,25 @@ function GameApp() {
 
   const updateSettings = useCallback(
     (patch: Partial<GameSettings>) => {
+      if (patch.bgm === true || patch.bgmTrack !== undefined) {
+        unlockAudio();
+      }
       const safePatch: Partial<GameSettings> = { ...patch };
       if (!isLobbyVisible) delete safePatch.aiDifficulty;
       dispatch({ t: 'UPDATE_SETTINGS', patch: safePatch });
-      if (isLanMatch && snap.mySeat === snap.hostSeat) {
+      if (snap !== null && snap.mySeat === snap.hostSeat) {
         if (safePatch.aiSpeed) {
           lanRef.current?.send({ type: 'UPDATE_ROOM_SPEED', aiSpeed: safePatch.aiSpeed });
         }
+        if (snap.phase === 'lobby' && safePatch.aiDifficulty) {
+          lanRef.current?.send({
+            type: 'UPDATE_ROOM_DIFFICULTY',
+            aiDifficulty: safePatch.aiDifficulty,
+          });
+        }
       }
     },
-    [dispatch, isLanMatch, isLobbyVisible, snap],
+    [dispatch, isLobbyVisible, snap],
   );
 
   const handleChangeName = useCallback((name: string) => {
@@ -909,7 +919,10 @@ function GameApp() {
     setSelectedIds(new Set());
   }, [isLanMatch]);
 
-  const handleToggleMute = useCallback(() => dispatch({ t: 'TOGGLE_MUTE' }), [dispatch]);
+  const handleToggleMute = useCallback(() => {
+    unlockAudio();
+    dispatch({ t: 'TOGGLE_MUTE' });
+  }, [dispatch]);
   const handleToggleFullscreen = useCallback(() => {
     void toggleFullscreen(stageRef.current);
   }, []);
@@ -934,6 +947,8 @@ function GameApp() {
   const handleClearSelection = useCallback(() => setSelectedIds(new Set()), []);
 
   const canControlMatch = !isLanMatch || snap.mySeat === snap.hostSeat;
+  const canControlSettings = snap === null || snap.mySeat === snap.hostSeat;
+  const canChangeDifficulty = isLobbyVisible && canControlSettings;
   const isFinished = g.phase === 'roundOver' || g.phase === 'matchOver';
   const myFinishIdx = g.finishOrder.indexOf(mySeat);
   const myPlace = myFinishIdx >= 0 ? ((myFinishIdx + 1) as 1 | 2 | 3 | 4) : null;
@@ -1048,17 +1063,7 @@ function GameApp() {
             seatOffline={seatOffline}
             seatTrustee={seatTrustee}
             countdownSec={countdownSec}
-            muted={cs.muted}
-            fullscreen={fullscreen}
-            layoutMode={cs.settings.handLayout}
             roomCode={isLanMatch ? snap.code : null}
-            onToggleMute={handleToggleMute}
-            onToggleFullscreen={handleToggleFullscreen}
-            onToggleLayout={handleToggleLayout}
-            onOpenLeaderboard={handleOpenLeaderboard}
-            onOpenRules={handleOpenRules}
-            onOpenSettings={handleOpenSettings}
-            onExitToLobby={handleExitToLobby}
           />
 
           <DealCeremony active={isDealing} round={g.round} dealKey={activeDealKey} />
@@ -1154,27 +1159,44 @@ function GameApp() {
               onBackLobby={handleExitToLobby}
             />
           ) : null}
-
-          {showSettings ? (
-            <SettingsModal
-              settings={cs.settings}
-              activeDifficulty={activeDifficulty}
-              muted={cs.muted}
-              canControlMatch={canControlMatch}
-              onUpdate={updateSettings}
-              onToggleMute={() => dispatch({ t: 'TOGGLE_MUTE' })}
-              onResetMatch={() => {
-                playSound('ui');
-                if (isLanMatch) lanRef.current?.send({ type: 'RESET_MATCH' });
-                else dispatch({ t: 'NEW_MATCH' });
-              }}
-              onClose={() => setShowSettings(false)}
-            />
-          ) : null}
-
-          {showRules ? <RulesModal onClose={() => setShowRules(false)} /> : null}
         </main>
       )}
+
+      <TopActionsBar
+        muted={cs.muted}
+        fullscreen={fullscreen}
+        layoutMode={cs.settings.handLayout}
+        showLayoutToggle={!isLobbyVisible && !isFinished}
+        showExitToLobby={!isLobbyVisible}
+        onToggleMute={handleToggleMute}
+        onToggleFullscreen={handleToggleFullscreen}
+        onToggleLayout={handleToggleLayout}
+        onOpenLeaderboard={handleOpenLeaderboard}
+        onOpenRules={handleOpenRules}
+        onOpenSettings={handleOpenSettings}
+        onExitToLobby={handleExitToLobby}
+      />
+
+      {showSettings ? (
+        <SettingsModal
+          settings={cs.settings}
+          activeDifficulty={activeDifficulty}
+          muted={cs.muted}
+          canControlMatch={canControlSettings}
+          canChangeDifficulty={canChangeDifficulty}
+          showResetMatch={!isLobbyVisible && canControlMatch}
+          onUpdate={updateSettings}
+          onToggleMute={handleToggleMute}
+          onResetMatch={() => {
+            playSound('ui');
+            if (isLanMatch) lanRef.current?.send({ type: 'RESET_MATCH' });
+            else dispatch({ t: 'NEW_MATCH' });
+          }}
+          onClose={() => setShowSettings(false)}
+        />
+      ) : null}
+
+      {showRules ? <RulesModal onClose={() => setShowRules(false)} /> : null}
 
       {showLeaderboard ? (
         <Suspense fallback={null}>

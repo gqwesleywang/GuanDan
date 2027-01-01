@@ -58,7 +58,7 @@ export function SettlementModal({
   const winNext = RANK_LABEL[sum.nextLevels[sum.winningTeam]];
 
   return (
-    <div className="modal-backdrop" data-testid="settlement-modal">
+    <div className="modal-backdrop is-settlement-backdrop" data-testid="settlement-modal">
       <div className="modal-card settle-card" role="dialog" aria-modal="true" aria-label="牌局结算">
         <div className={`settle-banner ${myTeamWon ? 'is-win' : 'is-lose'}`}>
           <h2>{headline}</h2>

@@ -15,6 +15,8 @@ interface SettingsModalProps {
   activeDifficulty: AiDifficulty;
   muted: boolean;
   canControlMatch: boolean;
+  canChangeDifficulty: boolean;
+  showResetMatch: boolean;
   onUpdate: (patch: Partial<GameSettings>) => void;
   onToggleMute: () => void;
   onResetMatch: () => void;
@@ -39,6 +41,8 @@ export function SettingsModal({
   activeDifficulty,
   muted,
   canControlMatch,
+  canChangeDifficulty,
+  showResetMatch,
   onUpdate,
   onToggleMute,
   onResetMatch,
@@ -163,15 +167,19 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div className="set-row" title="对局中不可修改难度，请返回大厅切换">
+          <div
+            className="set-row"
+            title={canChangeDifficulty ? undefined : '对局中不可修改难度，请返回大厅切换'}
+          >
             <span>电脑难度</span>
             <div className="pill-group">
               {AI_DIFFICULTIES.map((d) => (
                 <button
                   key={d}
                   type="button"
-                  disabled
+                  disabled={!canChangeDifficulty}
                   className={`seg-pill${activeDifficulty === d ? ' is-active' : ''}`}
+                  onClick={() => onUpdate({ aiDifficulty: d })}
                 >
                   {AI_DIFFICULTY_LABEL[d]}
                 </button>
@@ -195,7 +203,7 @@ export function SettingsModal({
             </div>
           </div>
 
-          {canControlMatch ? (
+          {showResetMatch ? (
             <div className="set-row is-footer">
               <button
                 type="button"

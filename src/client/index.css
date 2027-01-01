@@ -723,6 +723,17 @@ button:disabled {
   font-weight: 700;
 }
 
+.global-top-actions {
+  position: absolute;
+  top: calc(10px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  pointer-events: auto;
+}
+
 .top-actions {
   display: flex;
   align-items: center;
@@ -3515,6 +3526,10 @@ button:disabled {
     padding: calc(4px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 2px
       calc(8px + env(safe-area-inset-left));
   }
+  .global-top-actions {
+    top: calc(4px + env(safe-area-inset-top));
+    right: calc(8px + env(safe-area-inset-right));
+  }
   .cn-corner {
     width: 96px;
     height: 96px;
@@ -3806,6 +3821,10 @@ button:disabled {
   }
   .stage-top {
     padding: 5px 10px 2px;
+  }
+  .global-top-actions {
+    top: 5px;
+    right: 10px;
   }
   .cn-corner {
     width: 90px;
